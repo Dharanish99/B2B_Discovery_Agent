@@ -8,33 +8,18 @@ interface LabelBadgeProps {
   size?: "sm" | "md";
 }
 
-const LABEL_STYLES: Record<LeadLabel, string> = {
-  hot:          "bg-rose-100 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800",
-  warm:         "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800",
-  low_priority: "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700",
-  not_relevant: "bg-gray-50 text-gray-400 border-gray-200 dark:bg-gray-900/30 dark:text-gray-500 dark:border-gray-800",
-};
-
-const LABEL_DOTS: Record<LeadLabel, string> = {
-  hot:          "bg-rose-500",
-  warm:         "bg-amber-500",
-  low_priority: "bg-slate-400",
-  not_relevant: "bg-gray-300",
+const LABEL_TONE: Record<LeadLabel, string> = {
+  hot: "bg-[#253237] text-[#F7FBFC] border-[#253237]",
+  warm: "bg-[#769FCD] text-[#253237] border-[#769FCD]",
+  low_priority: "bg-[#769FCD]/18 text-[#253237] border-[#769FCD]/45",
+  not_relevant: "bg-[#F7FBFC] text-[#253237]/48 border-[#253237]/18",
 };
 
 export function LabelBadge({ label, size = "sm" }: LabelBadgeProps) {
-  const sizeClass = size === "md"
-    ? "px-3 py-1 text-sm font-semibold"
-    : "px-2 py-0.5 text-xs font-medium";
-
-  const styles = LABEL_STYLES[label] ?? "bg-slate-100 text-slate-500 border-slate-200";
-  const dot    = LABEL_DOTS[label]   ?? "bg-slate-400";
-
+  const sizeClass = size === "md" ? "px-3 py-1 text-sm" : "px-2.5 py-1 text-xs";
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full border ${sizeClass} ${styles}`}
-    >
-      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dot}`} />
+    <span className={`inline-flex items-center gap-1.5 rounded-full border font-black ${sizeClass} ${LABEL_TONE[label] ?? LABEL_TONE.low_priority}`}>
+      <span className="h-1.5 w-1.5 rounded-full bg-current opacity-65" />
       {LABEL_DISPLAY[label] ?? label}
     </span>
   );

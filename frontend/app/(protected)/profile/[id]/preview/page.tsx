@@ -8,36 +8,42 @@ import type { BusinessProfileResponse, AIProfileOutput, EnrichmentSuggestions } 
 import { supabase } from "@/lib/supabase";
 import { createSearch } from "@/lib/api/searches";
 
-// ── Sub-components ────────────────────────────────────────────────────────────
-
-function TagChip({ label, variant = "default" }: { label: string; variant?: "default" | "keyword" | "excluded" | "added" }) {
-  const styles = {
-    default:  "bg-slate-700/60 text-slate-300 border-slate-600/40",
-    keyword:  "bg-violet-600/20 text-violet-300 border-violet-500/30",
-    excluded: "bg-slate-800/60 text-slate-500 border-slate-700/40 line-through",
-    added:    "bg-emerald-600/15 text-emerald-400 border-emerald-500/30",
-  };
+function AppBrand() {
   return (
-    <span className={`inline-block text-xs rounded-full px-3 py-1 border ${styles[variant]}`}>
-      {label}
-    </span>
-  );
-}
-
-function SkeletonCard() {
-  return (
-    <div className="bg-slate-900/60 border border-slate-800/60 rounded-2xl p-6 space-y-4 animate-pulse">
-      <div className="h-4 bg-slate-800 rounded w-1/3" />
-      <div className="h-3 bg-slate-800 rounded w-full" />
-      <div className="h-3 bg-slate-800 rounded w-4/5" />
-      <div className="flex gap-2 mt-2">
-        {[1, 2, 3].map((i) => <div key={i} className="h-6 w-20 bg-slate-800 rounded-full" />)}
-      </div>
+    <div className="flex items-center gap-3">
+      <span className="brand-mark">bd</span>
+      <span className="text-sm font-black uppercase tracking-[0.16em] text-[#253237]/64">Discovery Engine</span>
     </div>
   );
 }
 
-// ── AI Enrichment Panel ───────────────────────────────────────────────────────
+function LoadingDots({ light = false }: { light?: boolean }) {
+  return (
+    <span className="inline-flex gap-1" aria-hidden="true">
+      {[0, 1, 2].map((i) => (
+        <span key={i} className={`h-1.5 w-1.5 animate-bounce rounded-full ${light ? "bg-[#F7FBFC]" : "bg-[#253237]"}`} style={{ animationDelay: `${i * 120}ms` }} />
+      ))}
+    </span>
+  );
+}
+
+function TagChip({ label, variant = "default" }: { label: string; variant?: "default" | "keyword" | "excluded" | "added" }) {
+  const className = variant === "excluded" ? "chip-muted line-through" : "chip";
+  return <span className={className}>{label}</span>;
+}
+
+function SkeletonCard() {
+  return (
+    <div className="panel animate-pulse p-6">
+      <div className="h-4 w-1/3 rounded-full bg-[#769FCD]/28" />
+      <div className="mt-5 h-3 rounded-full bg-[#769FCD]/20" />
+      <div className="mt-3 h-3 w-4/5 rounded-full bg-[#769FCD]/20" />
+      <div className="mt-5 flex gap-2">
+        {[1, 2, 3].map((i) => <div key={i} className="h-7 w-20 rounded-full bg-[#769FCD]/20" />)}
+      </div>
+    </div>
+  );
+}
 
 interface EnrichmentPanelProps {
   profileId: string;
@@ -62,7 +68,6 @@ function EnrichmentPanel({
   const [saving,            setSaving]            = useState(false);
   const [saved,             setSaved]             = useState(false);
 
-  // When a toggle changes, fire PATCH immediately
   async function handleToggle(
     field: "industries" | "keywords" | "exclusions",
     accepted: boolean,
@@ -107,62 +112,58 @@ function EnrichmentPanel({
   }
 
   return (
-    <div className="bg-gradient-to-br from-emerald-950/30 to-slate-900/60 backdrop-blur-xl border border-emerald-500/20 rounded-2xl p-6 space-y-5">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <div className="w-8 h-8 rounded-lg bg-emerald-600/20 border border-emerald-500/30 flex items-center justify-center shrink-0">
-          <svg className="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-          </svg>
-        </div>
-        <div className="flex-1">
-          <h2 className="text-base font-semibold text-white">AI Enrichment Applied</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            The AI expanded your profile with additional targeting intelligence. Toggle each section to accept or reject.
+    <div className="panel p-5 sm:p-6">
+      <div className="flex flex-col gap-3 border-b border-[#769FCD]/35 pb-5 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <p className="text-xs font-black uppercase tracking-[0.2em] text-[#253237]/45">Profile enrichment</p>
+          <h2 className="mt-1 text-xl font-black tracking-[-0.04em] text-[#253237]">AI additions applied</h2>
+          <p className="mt-2 text-sm leading-6 text-[#253237]/62">
+            Review the extra targeting intelligence and keep only what matches your intent.
           </p>
         </div>
-        {saving && <span className="text-xs text-slate-500 animate-pulse">Saving…</span>}
-        {saved  && <span className="text-xs text-emerald-400">✓ Saved</span>}
+        <div className="text-xs font-black uppercase tracking-[0.16em] text-[#253237]/55">
+          {saving && "Saving"}
+          {saved && "Saved"}
+        </div>
       </div>
 
-      {/* Section: Added Industries */}
-      {enrichment.added_industries.length > 0 && (
-        <EnrichmentSection
-          id="enrichment-industries"
-          title="Industries added by AI"
-          note="These adjacent industries were added based on your services"
-          items={enrichment.added_industries}
-          chipVariant="added"
-          accepted={acceptIndustries}
-          onToggle={(v) => handleToggle("industries", v)}
-        />
-      )}
+      <div className="mt-5 space-y-4">
+        {enrichment.added_industries.length > 0 && (
+          <EnrichmentSection
+            id="enrichment-industries"
+            title="Industries added"
+            note="Adjacent industries based on your services"
+            items={enrichment.added_industries}
+            chipVariant="added"
+            accepted={acceptIndustries}
+            onToggle={(v) => handleToggle("industries", v)}
+          />
+        )}
 
-      {/* Section: Added Keywords */}
-      {enrichment.added_keywords.length > 0 && (
-        <EnrichmentSection
-          id="enrichment-keywords"
-          title="Keywords added by AI"
-          note="These keywords help find relevant leads in the discovery phase"
-          items={enrichment.added_keywords}
-          chipVariant="keyword"
-          accepted={acceptKeywords}
-          onToggle={(v) => handleToggle("keywords", v)}
-        />
-      )}
+        {enrichment.added_keywords.length > 0 && (
+          <EnrichmentSection
+            id="enrichment-keywords"
+            title="Search keywords added"
+            note="Additional phrases for discovery"
+            items={enrichment.added_keywords}
+            chipVariant="keyword"
+            accepted={acceptKeywords}
+            onToggle={(v) => handleToggle("keywords", v)}
+          />
+        )}
 
-      {/* Section: Suggested Exclusions */}
-      {enrichment.added_exclusions.length > 0 && (
-        <EnrichmentSection
-          id="enrichment-exclusions"
-          title="Suggested exclusions"
-          note="These will filter out irrelevant results during qualification"
-          items={enrichment.added_exclusions}
-          chipVariant="excluded"
-          accepted={acceptExclusions}
-          onToggle={(v) => handleToggle("exclusions", v)}
-        />
-      )}
+        {enrichment.added_exclusions.length > 0 && (
+          <EnrichmentSection
+            id="enrichment-exclusions"
+            title="Suggested exclusions"
+            note="Terms that can reduce irrelevant matches"
+            items={enrichment.added_exclusions}
+            chipVariant="excluded"
+            accepted={acceptExclusions}
+            onToggle={(v) => handleToggle("exclusions", v)}
+          />
+        )}
+      </div>
     </div>
   );
 }
@@ -181,43 +182,39 @@ function EnrichmentSection({
   id, title, note, items, chipVariant, accepted, onToggle,
 }: EnrichmentSectionProps) {
   return (
-    <div className={`rounded-xl border p-4 transition-all duration-200 ${
-      accepted
-        ? "border-emerald-500/20 bg-slate-900/40"
-        : "border-slate-700/40 bg-slate-900/20 opacity-60"
-    }`}>
-      <div className="flex items-start justify-between gap-3 mb-3">
+    <div className={`rounded-2xl border p-4 transition-all duration-200 ${accepted ? "border-[#769FCD]/45 bg-[#F7FBFC]/70" : "border-[#253237]/18 bg-[#769FCD]/10 opacity-65"}`}>
+      <div className="mb-3 flex items-start justify-between gap-3">
         <div>
-          <p className="text-sm font-medium text-white">{title}</p>
-          <p className="text-xs text-slate-500 mt-0.5">{note}</p>
+          <p className="text-sm font-black text-[#253237]">{title}</p>
+          <p className="mt-1 text-xs font-semibold text-[#253237]/50">{note}</p>
         </div>
-        {/* Accept All toggle */}
         <button
           id={id}
           type="button"
           onClick={() => onToggle(!accepted)}
-          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
-            accepted ? "bg-emerald-600" : "bg-slate-700"
-          }`}
+          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-4 focus:ring-[#769FCD]/25 ${accepted ? "bg-[#253237]" : "bg-[#769FCD]"}`}
           aria-checked={accepted}
           role="switch"
           aria-label={`Accept ${title}`}
         >
-          <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-            accepted ? "translate-x-6" : "translate-x-1"
-          }`} />
+          <span className={`inline-block h-4 w-4 transform rounded-full bg-[#F7FBFC] shadow transition-transform ${accepted ? "translate-x-6" : "translate-x-1"}`} />
         </button>
       </div>
       <div className="flex flex-wrap gap-2">
-        {items.map((item, i) => (
-          <TagChip key={i} label={item} variant={chipVariant} />
-        ))}
+        {items.map((item, i) => <TagChip key={i} label={item} variant={chipVariant} />)}
       </div>
     </div>
   );
 }
 
-// ── Main Page ─────────────────────────────────────────────────────────────────
+function InfoBlock({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <p className="mb-2 text-xs font-black uppercase tracking-[0.2em] text-[#253237]/45">{title}</p>
+      {children}
+    </div>
+  );
+}
 
 export default function ProfilePreviewPage() {
   const params = useParams();
@@ -229,17 +226,15 @@ export default function ProfilePreviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [startingSearch, setStartingSearch] = useState(false);
-
-  // Enrichment suggestions loaded from sessionStorage (set by new profile form)
   const [enrichmentSuggestions, setEnrichmentSuggestions] = useState<EnrichmentSuggestions | null>(null);
 
   useEffect(() => {
     if (!profileId) return;
 
-    // Try to load enrichment suggestions from sessionStorage
     try {
       const stored = sessionStorage.getItem(`enrichment_${profileId}`);
       if (stored) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setEnrichmentSuggestions(JSON.parse(stored));
       }
     } catch {
@@ -249,11 +244,8 @@ export default function ProfilePreviewPage() {
     getProfile(profileId)
       .then(setProfile)
       .catch((err: Error) => {
-        if (err.message === "UNAUTHORIZED") {
-          router.replace("/login");
-        } else {
-          setError(err.message);
-        }
+        if (err.message === "UNAUTHORIZED") router.replace("/login");
+        else setError(err.message);
       })
       .finally(() => setLoading(false));
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -270,7 +262,6 @@ export default function ProfilePreviewPage() {
     setError(null);
     try {
       const result = await createSearch({ business_profile_id: profileId });
-      // Clear enrichment suggestions from sessionStorage — no longer needed
       sessionStorage.removeItem(`enrichment_${profileId}`);
       router.push(`/searches/${result.search_id}/progress`);
     } catch (err: unknown) {
@@ -282,213 +273,121 @@ export default function ProfilePreviewPage() {
   const ai = profile?.ai_profile_json as AIProfileOutput | null;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
-      {/* Header */}
-      <header className="border-b border-slate-800/60 bg-slate-950/80 backdrop-blur-xl sticky top-0 z-10">
-        <div className="max-w-3xl mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-violet-600 flex items-center justify-center">
-              <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-              </svg>
-            </div>
-            <span className="text-white font-semibold text-sm">Lead Intelligence</span>
-          </div>
-          <button onClick={handleSignOut} className="text-slate-400 hover:text-white text-sm transition-colors">
+    <div className="app-canvas min-h-screen">
+      <header className="app-header">
+        <div className="mx-auto flex h-20 max-w-4xl items-center justify-between px-4 sm:px-6">
+          <AppBrand />
+          <button onClick={handleSignOut} className="rounded-full px-4 py-2 text-sm font-bold text-[#253237]/62 hover:bg-[#769FCD]/18 hover:text-[#253237]">
             Sign out
           </button>
         </div>
       </header>
 
-      <main className="max-w-3xl mx-auto px-4 py-12">
-        {/* Step indicator */}
-        <div className="mb-10">
-          <span className="inline-block bg-emerald-600/20 text-emerald-400 text-xs font-semibold px-3 py-1 rounded-full border border-emerald-500/30 mb-4">
-            Step 2 of 2 — AI Profile Ready
-          </span>
-          <h1 className="text-3xl font-bold text-white tracking-tight">
-            {loading ? "Building your AI profile…" : profile?.business_name ?? "Your AI Profile"}
-          </h1>
-          <p className="text-slate-400 mt-2">
-            Review the AI-generated discovery profile below before starting lead discovery.
-          </p>
+      <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14">
+        <div className="mb-9 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+          <div>
+            <span className="kicker">Step 2 of 2</span>
+            <h1 className="mt-5 text-4xl font-black leading-tight tracking-[-0.065em] text-[#253237] sm:text-5xl">
+              {loading ? "Building your profile" : profile?.business_name ?? "Your discovery profile"}
+            </h1>
+            <p className="mt-3 max-w-2xl text-sm leading-7 text-[#253237]/65">
+              Review the generated discovery profile before starting lead discovery.
+            </p>
+          </div>
+          <Link href="/profile/new" className="btn-secondary px-5 py-3 text-sm">
+            Edit profile
+          </Link>
         </div>
 
-        {/* Error state */}
-        {error && (
-          <div className="bg-red-500/10 border border-red-500/30 text-red-400 text-sm rounded-lg px-4 py-3 mb-6">
-            {error}
-          </div>
-        )}
+        {error && <div className="alert-box mb-6">{error}</div>}
 
-        {/* AI not available warning */}
         {!loading && profile && !ai && (
-          <div className="bg-amber-500/10 border border-amber-500/30 text-amber-400 text-sm rounded-lg px-4 py-3 mb-6 flex items-start gap-3">
-            <svg className="w-5 h-5 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.962-.833-2.732 0L4.072 16.5c-.77.833.193 2.5 1.732 2.5z" />
-            </svg>
-            <div>
-              <p className="font-medium">AI profile generation is processing or encountered an issue.</p>
-              <p className="mt-0.5 text-amber-400/80">You can still proceed to lead discovery, or go back and edit your profile.</p>
-            </div>
+          <div className="alert-box mb-6">
+            AI profile generation is still processing or encountered an issue. You can still proceed to discovery or edit the profile.
           </div>
         )}
 
         {loading ? (
-          <div className="space-y-6">
+          <div className="space-y-5">
             <SkeletonCard />
             <SkeletonCard />
             <SkeletonCard />
           </div>
         ) : (
-          <div className="space-y-6">
-            {/* AI Profile Card */}
+          <div className="space-y-5">
             {ai && (
-              <div className="bg-slate-900/60 backdrop-blur-xl border border-slate-800/60 rounded-2xl p-6 space-y-5">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-violet-600/20 border border-violet-500/30 flex items-center justify-center">
-                    <svg className="w-4 h-4 text-violet-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
-                    </svg>
+              <section className="panel p-5 sm:p-6">
+                <div className="mb-6 flex flex-col gap-3 border-b border-[#769FCD]/35 pb-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-[0.2em] text-[#253237]/45">Generated profile</p>
+                    <h2 className="mt-1 text-2xl font-black tracking-[-0.05em] text-[#253237]">AI Discovery Profile</h2>
                   </div>
-                  <h2 className="text-base font-semibold text-white">AI Discovery Profile</h2>
-                  <span className="ml-auto bg-emerald-600/20 text-emerald-400 text-xs border border-emerald-500/30 px-2 py-0.5 rounded-full">
-                    {ai.business_type}
-                  </span>
-                  {ai.enrichment_applied && (
-                    <span className="bg-violet-600/20 text-violet-300 text-xs border border-violet-500/30 px-2 py-0.5 rounded-full">
-                      AI Enriched
-                    </span>
+                  <div className="flex flex-wrap gap-2">
+                    <span className="chip">{ai.business_type}</span>
+                    {ai.enrichment_applied && <span className="chip-muted">Enriched</span>}
+                  </div>
+                </div>
+
+                <div className="grid gap-6">
+                  <InfoBlock title="Target Location">
+                    <p className="text-sm font-bold text-[#253237]">{ai.target_location}</p>
+                  </InfoBlock>
+
+                  <InfoBlock title="Services Offered">
+                    <div className="flex flex-wrap gap-2">{ai.services_offered.map((s, i) => <TagChip key={i} label={s} />)}</div>
+                  </InfoBlock>
+
+                  <InfoBlock title="Target Customer Types">
+                    <div className="flex flex-wrap gap-2">{ai.target_customer_types.map((t, i) => <TagChip key={i} label={t} />)}</div>
+                  </InfoBlock>
+
+                  <InfoBlock title="Target Industries">
+                    <div className="flex flex-wrap gap-2">{ai.target_industries.map((ind, i) => <TagChip key={i} label={ind} />)}</div>
+                  </InfoBlock>
+
+                  <InfoBlock title="Suggested Search Keywords">
+                    <div className="flex flex-wrap gap-2">{ai.suggested_keywords.map((kw, i) => <TagChip key={i} label={kw} variant="keyword" />)}</div>
+                  </InfoBlock>
+
+                  {ai.excluded_keywords.length > 0 && (
+                    <InfoBlock title="Excluded Keywords">
+                      <div className="flex flex-wrap gap-2">{ai.excluded_keywords.map((kw, i) => <TagChip key={i} label={kw} variant="excluded" />)}</div>
+                    </InfoBlock>
+                  )}
+
+                  {ai.ideal_client_summary && (
+                    <div className="rounded-2xl bg-[#253237] p-5 text-[#F7FBFC]">
+                      <p className="mb-2 text-xs font-black uppercase tracking-[0.2em] text-[#F7FBFC]/55">Ideal Client Summary</p>
+                      <p className="text-sm leading-7 text-[#F7FBFC]/86">{ai.ideal_client_summary}</p>
+                    </div>
                   )}
                 </div>
-
-                {/* Location */}
-                <div>
-                  <p className="text-xs text-slate-500 uppercase tracking-wider mb-2">Target Location</p>
-                  <p className="text-sm text-slate-200 font-medium">{ai.target_location}</p>
-                </div>
-
-                {/* Services */}
-                <div>
-                  <p className="text-xs text-slate-500 uppercase tracking-wider mb-2">Services Offered</p>
-                  <div className="flex flex-wrap gap-2">
-                    {ai.services_offered.map((s, i) => <TagChip key={i} label={s} />)}
-                  </div>
-                </div>
-
-                {/* Target Customers */}
-                <div>
-                  <p className="text-xs text-slate-500 uppercase tracking-wider mb-2">Target Customer Types</p>
-                  <div className="flex flex-wrap gap-2">
-                    {ai.target_customer_types.map((t, i) => <TagChip key={i} label={t} />)}
-                  </div>
-                </div>
-
-                {/* Target Industries */}
-                <div>
-                  <p className="text-xs text-slate-500 uppercase tracking-wider mb-2">Target Industries</p>
-                  <div className="flex flex-wrap gap-2">
-                    {ai.target_industries.map((ind, i) => <TagChip key={i} label={ind} />)}
-                  </div>
-                </div>
-
-                {/* Suggested Keywords */}
-                <div>
-                  <p className="text-xs text-slate-500 uppercase tracking-wider mb-2">Suggested Search Keywords</p>
-                  <div className="flex flex-wrap gap-2">
-                    {ai.suggested_keywords.map((kw, i) => <TagChip key={i} label={kw} variant="keyword" />)}
-                  </div>
-                </div>
-
-                {/* Excluded Keywords */}
-                {ai.excluded_keywords.length > 0 && (
-                  <div>
-                    <p className="text-xs text-slate-500 uppercase tracking-wider mb-2">Excluded Keywords</p>
-                    <div className="flex flex-wrap gap-2">
-                      {ai.excluded_keywords.map((kw, i) => <TagChip key={i} label={kw} variant="excluded" />)}
-                    </div>
-                  </div>
-                )}
-
-                {/* Ideal Client Summary */}
-                {ai.ideal_client_summary && (
-                  <div className="bg-slate-800/40 border border-slate-700/40 rounded-xl p-4">
-                    <p className="text-xs text-slate-500 uppercase tracking-wider mb-2">Ideal Client Summary</p>
-                    <p className="text-sm text-slate-300 leading-relaxed">{ai.ideal_client_summary}</p>
-                  </div>
-                )}
-              </div>
+              </section>
             )}
 
-            {/* AI Enrichment Panel — shown only after first-time profile creation */}
             {enrichmentSuggestions && profile && ai && (
               <EnrichmentPanel
                 profileId={profileId}
                 enrichment={enrichmentSuggestions}
-                originalIndustries={
-                  (profile.ai_profile_json?.target_industries ?? [])
-                    .filter((x) => !enrichmentSuggestions.added_industries.includes(x))
-                }
-                originalKeywords={
-                  (profile.ai_profile_json?.suggested_keywords ?? [])
-                    .filter((x) => !enrichmentSuggestions.added_keywords.includes(x))
-                }
-                originalExclusions={
-                  (profile.ai_profile_json?.excluded_keywords ?? [])
-                    .filter((x) => !enrichmentSuggestions.added_exclusions.includes(x))
-                }
+                originalIndustries={(profile.ai_profile_json?.target_industries ?? []).filter((x) => !enrichmentSuggestions.added_industries.includes(x))}
+                originalKeywords={(profile.ai_profile_json?.suggested_keywords ?? []).filter((x) => !enrichmentSuggestions.added_keywords.includes(x))}
+                originalExclusions={(profile.ai_profile_json?.excluded_keywords ?? []).filter((x) => !enrichmentSuggestions.added_exclusions.includes(x))}
               />
             )}
 
-            {/* Market Insight Card */}
             {profile?.market_insight && (
-              <div className="bg-gradient-to-br from-violet-900/30 to-slate-900/60 backdrop-blur-xl border border-violet-500/20 rounded-2xl p-6">
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="w-8 h-8 rounded-lg bg-violet-600/30 border border-violet-500/30 flex items-center justify-center">
-                    <svg className="w-4 h-4 text-violet-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
-                    </svg>
-                  </div>
-                  <h2 className="text-base font-semibold text-white">Market Insight</h2>
-                </div>
-                <p className="text-sm text-slate-300 leading-relaxed">{profile.market_insight}</p>
-              </div>
+              <section className="panel-soft p-5 sm:p-6">
+                <p className="text-xs font-black uppercase tracking-[0.2em] text-[#253237]/45">Market insight</p>
+                <p className="mt-3 text-sm leading-7 text-[#253237]/72">{profile.market_insight}</p>
+              </section>
             )}
 
-            {/* Action buttons */}
-            <div className="flex flex-col sm:flex-row gap-3 pt-2">
-              <button
-                id="start-discovery-button"
-                onClick={handleStartDiscovery}
-                disabled={startingSearch}
-                className="flex-1 bg-violet-600 hover:bg-violet-500 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold rounded-xl py-3.5 text-base transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-violet-500/20"
-              >
-                {startingSearch ? (
-                  <>
-                    <svg className="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                    </svg>
-                    Starting Discovery&hellip;
-                  </>
-                ) : (
-                  <>
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                    </svg>
-                    Start Lead Discovery
-                  </>
-                )}
+            <div className="grid gap-3 pt-2 sm:grid-cols-[1fr_12rem]">
+              <button id="start-discovery-button" onClick={handleStartDiscovery} disabled={startingSearch} className="btn-primary px-6 py-4 text-base">
+                {startingSearch ? <><LoadingDots light /> Starting discovery</> : "Start lead discovery →"}
               </button>
-              <Link
-                id="edit-profile-button"
-                href="/profile/new"
-                className="sm:w-48 bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium rounded-xl py-3.5 text-base transition-all duration-200 flex items-center justify-center gap-2"
-              >
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                </svg>
-                Edit Profile
+              <Link id="edit-profile-button" href="/profile/new" className="btn-secondary px-6 py-4 text-base">
+                Edit
               </Link>
             </div>
           </div>

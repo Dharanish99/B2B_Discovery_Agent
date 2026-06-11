@@ -15,50 +15,31 @@ import { ReportSummaryCard } from "./components/ReportSummaryCard";
 import { AskAIPanel } from "./components/AskAIPanel";
 import { ExportButton } from "./components/ExportButton";
 
-// ── Disabled placeholder button ────────────────────────────────────────────────
-
-function ComingSoonButton({ id, children }: { id: string; children: React.ReactNode }) {
+function AppBrand({ searchId }: { searchId: string }) {
   return (
-    <div className="relative group">
-      <button
-        id={id}
-        disabled
-        className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-700 text-slate-500 text-sm font-medium cursor-not-allowed bg-slate-900/60"
-      >
-        {children}
-      </button>
-      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-800 text-slate-300 text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-10 border border-slate-700">
-        Coming soon
+    <div className="flex min-w-0 items-center gap-3">
+      <span className="brand-mark shrink-0">bd</span>
+      <div className="min-w-0 leading-tight">
+        <h1 className="truncate text-sm font-black uppercase tracking-[0.16em] text-[#253237]/70">Results</h1>
+        <p className="truncate text-xs font-semibold text-[#253237]/45">Search {searchId.slice(0, 8)}</p>
       </div>
     </div>
   );
 }
 
-// ── Error state ────────────────────────────────────────────────────────────────
-
 function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 flex items-center justify-center p-6">
-      <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-8 max-w-md w-full text-center space-y-4">
-        <div className="w-12 h-12 mx-auto rounded-2xl bg-red-500/20 flex items-center justify-center">
-          <svg className="w-6 h-6 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.962-.833-2.732 0L4.072 16.5c-.77.833.193 2.5 1.732 2.5z" />
-          </svg>
-        </div>
-        <p className="text-red-300 font-medium">{message}</p>
-        <button
-          id="retry-results-button"
-          onClick={onRetry}
-          className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium transition-colors"
-        >
+    <div className="app-canvas flex min-h-screen items-center justify-center p-6">
+      <div className="panel max-w-md space-y-5 p-8 text-center">
+        <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#253237] text-lg font-black text-[#F7FBFC]">!</span>
+        <p className="text-sm font-bold leading-6 text-[#253237]">{message}</p>
+        <button id="retry-results-button" onClick={onRetry} className="btn-primary w-full px-5 py-3 text-sm">
           Retry
         </button>
       </div>
     </div>
   );
 }
-
-// ── Main page ──────────────────────────────────────────────────────────────────
 
 export default function ResultsPage() {
   const params   = useParams();
@@ -72,13 +53,10 @@ export default function ResultsPage() {
   const [loadingLeads,  setLoadingLeads]  = useState(true);
   const [error,   setError]   = useState<string | null>(null);
 
-  // AI features
   const [summary,        setSummary]        = useState<string | null>(null);
   const [loadingSummary, setLoadingSummary] = useState(true);
   const [askAiOpen,      setAskAiOpen]      = useState(false);
   const askAiRef = useRef<HTMLDivElement>(null);
-
-  // ── Fetch search summary ───────────────────────────────────────────────────
 
   const loadSearch = useCallback(async () => {
     try {
@@ -100,8 +78,6 @@ export default function ResultsPage() {
     }
   }, [searchId, router]);
 
-  // ── Fetch leads ────────────────────────────────────────────────────────────
-
   const loadLeads = useCallback(async () => {
     try {
       setLoadingLeads(true);
@@ -119,15 +95,12 @@ export default function ResultsPage() {
     }
   }, [searchId, router]);
 
-  // ── Fetch AI report summary ────────────────────────────────────────────────
-
   const loadSummary = useCallback(async () => {
     try {
       setLoadingSummary(true);
       const data = await fetchReportSummary(searchId);
       setSummary(data.summary);
-    } catch (_err) {
-      // Summary failure is non-blocking — show fallback via null
+    } catch {
       setSummary(null);
     } finally {
       setLoadingSummary(false);
@@ -136,14 +109,13 @@ export default function ResultsPage() {
 
   useEffect(() => {
     if (!searchId) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadSearch().then(() => {
       loadLeads();
       loadSummary();
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchId]);
-
-  // ── Toggle Ask AI panel ────────────────────────────────────────────────────
 
   function handleAskAIToggle() {
     setAskAiOpen((prev) => !prev);
@@ -154,14 +126,10 @@ export default function ResultsPage() {
     }
   }
 
-  // ── Sign out ───────────────────────────────────────────────────────────────
-
   async function handleSignOut() {
     await supabase.auth.signOut();
     router.replace("/login");
   }
-
-  // ── Error state ────────────────────────────────────────────────────────────
 
   if (error) {
     return (
@@ -175,8 +143,6 @@ export default function ResultsPage() {
     );
   }
 
-  // ── Derived counts ─────────────────────────────────────────────────────────
-
   const hotCount  = search?.hot_leads_count  ?? 0;
   const warmCount = search?.warm_leads_count ?? 0;
   const qualCount = search?.qualified_leads  ?? 0;
@@ -184,70 +150,44 @@ export default function ResultsPage() {
   const lowPriorityCount = Math.max(0, qualCount - hotCount - warmCount - notRelevantCount);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
-
-      {/* Header */}
-      <header className="border-b border-slate-800/60 bg-slate-950/80 backdrop-blur-xl sticky top-0 z-30">
-        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-violet-600 flex items-center justify-center shrink-0">
-              <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-              </svg>
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-white font-semibold text-sm truncate">Lead Intelligence</h1>
-              <p className="text-slate-500 text-xs truncate">Results — {searchId.slice(0, 8)}…</p>
-            </div>
-          </div>
-
-          {/* Action buttons */}
-          <div className="flex items-center gap-2 shrink-0">
-            {/* Export buttons — Phase 11 */}
+    <div className="app-canvas min-h-screen">
+      <header className="app-header">
+        <div className="mx-auto flex min-h-20 max-w-[1400px] flex-col gap-4 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+          <AppBrand searchId={searchId} />
+          <div className="flex flex-wrap items-center gap-2">
             <ExportButton searchId={searchId} format="csv" />
             <ExportButton searchId={searchId} format="excel" />
-
-            {/* Ask AI — now an active toggle button */}
             <button
               id="ask-ai-button"
               onClick={handleAskAIToggle}
-              className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-sm font-medium transition-all duration-150 ${
-                askAiOpen
-                  ? "bg-violet-600 border-violet-500 text-white"
-                  : "bg-slate-900/60 border-violet-500/40 text-violet-300 hover:bg-violet-500/10 hover:border-violet-500/70"
-              }`}
+              className={askAiOpen ? "btn-primary px-4 py-2.5 text-sm" : "btn-secondary px-4 py-2.5 text-sm"}
             >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-              </svg>
-              Ask AI
+              {askAiOpen ? "Close AI" : "Ask AI"}
             </button>
-
-            <button
-              onClick={handleSignOut}
-              className="text-slate-400 hover:text-white text-sm transition-colors px-2 py-1"
-            >
+            <button onClick={handleSignOut} className="rounded-full px-4 py-2.5 text-sm font-bold text-[#253237]/58 hover:bg-[#769FCD]/18 hover:text-[#253237]">
               Sign out
             </button>
           </div>
         </div>
       </header>
 
-      <main className="max-w-[1400px] mx-auto px-4 sm:px-6 py-8 space-y-8">
-
-        {/* Page title */}
-        <div>
-          <h2 className="text-2xl font-bold text-white tracking-tight">
-            Results Dashboard
-          </h2>
-          <p className="text-slate-400 text-sm mt-1">
-            {search
-              ? `Search completed · ${qualCount} qualified leads`
-              : "Loading results…"}
-          </p>
+      <main className="mx-auto max-w-[1400px] space-y-7 px-4 py-8 sm:px-6">
+        <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
+          <div>
+            <span className="kicker">Completed search</span>
+            <h2 className="mt-5 text-4xl font-black leading-tight tracking-[-0.065em] text-[#253237] sm:text-5xl">
+              Results dashboard
+            </h2>
+            <p className="mt-3 text-sm font-semibold text-[#253237]/58">
+              {search ? `${qualCount} qualified leads from this discovery run` : "Loading results"}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-[#253237] px-5 py-4 text-[#F7FBFC]">
+            <p className="text-xs font-black uppercase tracking-[0.2em] text-[#F7FBFC]/55">Review order</p>
+            <p className="mt-1 text-sm font-bold text-[#F7FBFC]/90">Start with the highest score and clearest match reason.</p>
+          </div>
         </div>
 
-        {/* Summary cards */}
         <SummaryCards
           rawLeadsFound={search?.raw_leads_found ?? 0}
           qualifiedLeads={qualCount}
@@ -258,34 +198,16 @@ export default function ResultsPage() {
           loading={loadingSearch}
         />
 
-        {/* AI Report Summary — always rendered */}
         <ReportSummaryCard summary={summary} loading={loadingSummary} />
 
-        {/* Lead table */}
-        <LeadTable
-          leads={leads}
-          loading={loadingLeads}
-          onLeadClick={setSelectedLead}
-        />
+        <LeadTable leads={leads} loading={loadingLeads} onLeadClick={setSelectedLead} />
 
-        {/* Ask AI Panel (Option A — inline, below table) */}
         <div ref={askAiRef}>
-          <AskAIPanel
-            searchId={searchId}
-            isOpen={askAiOpen}
-            onClose={() => setAskAiOpen(false)}
-          />
+          <AskAIPanel searchId={searchId} isOpen={askAiOpen} onClose={() => setAskAiOpen(false)} />
         </div>
-
       </main>
 
-      {/* Lead detail slide-over */}
-      {selectedLead && (
-        <LeadDetailSheet
-          lead={selectedLead}
-          onClose={() => setSelectedLead(null)}
-        />
-      )}
+      {selectedLead && <LeadDetailSheet lead={selectedLead} onClose={() => setSelectedLead(null)} />}
     </div>
   );
 }

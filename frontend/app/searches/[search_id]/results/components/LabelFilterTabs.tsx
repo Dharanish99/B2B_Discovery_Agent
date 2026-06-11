@@ -1,41 +1,17 @@
 "use client";
 
 import type { Lead, LeadLabel } from "@/types/lead";
-import { LABEL_DISPLAY } from "@/types/lead";
 
 type FilterTab = "All" | LeadLabel;
 
-const ALL_TABS: FilterTab[] = [
-  "All",
-  "hot",
-  "warm",
-  "low_priority",
-  "not_relevant",
-];
+const ALL_TABS: FilterTab[] = ["All", "hot", "warm", "low_priority", "not_relevant"];
 
-/** Human-readable tab labels shown in the UI. */
 const TAB_DISPLAY: Record<FilterTab, string> = {
-  All:          "All",
-  hot:          "Hot Lead",
-  warm:         "Warm Lead",
+  All: "All",
+  hot: "Hot Lead",
+  warm: "Warm Lead",
   low_priority: "Low Priority",
   not_relevant: "Not Relevant",
-};
-
-const TAB_ACTIVE: Record<FilterTab, string> = {
-  All:          "bg-slate-700 text-white border-slate-600",
-  hot:          "bg-rose-600 text-white border-rose-500",
-  warm:         "bg-amber-500 text-white border-amber-400",
-  low_priority: "bg-slate-600 text-white border-slate-500",
-  not_relevant: "bg-gray-600 text-white border-gray-500",
-};
-
-const TAB_INACTIVE: Record<FilterTab, string> = {
-  All:          "text-slate-400 border-slate-700 hover:text-white hover:border-slate-600",
-  hot:          "text-rose-400 border-slate-700 hover:border-rose-700",
-  warm:         "text-amber-400 border-slate-700 hover:border-amber-700",
-  low_priority: "text-slate-400 border-slate-700 hover:border-slate-600",
-  not_relevant: "text-gray-500 border-slate-700 hover:border-gray-600",
 };
 
 interface LabelFilterTabsProps {
@@ -62,19 +38,10 @@ export function LabelFilterTabs({ leads, activeTab, onTabChange }: LabelFilterTa
             aria-selected={isActive}
             id={`filter-tab-${tab.replace(/\s+/g, "-").toLowerCase()}`}
             onClick={() => onTabChange(tab)}
-            className={`
-              inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm font-medium
-              transition-all duration-150
-              ${isActive ? TAB_ACTIVE[tab] : TAB_INACTIVE[tab]}
-            `}
+            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-black transition-all duration-150 ${isActive ? "border-[#253237] bg-[#253237] text-[#F7FBFC]" : "border-[#769FCD]/45 bg-[#F7FBFC]/70 text-[#253237]/62 hover:border-[#769FCD] hover:text-[#253237]"}`}
           >
             {TAB_DISPLAY[tab]}
-            <span
-              className={`
-                inline-flex items-center justify-center min-w-[20px] h-5 px-1 rounded-full text-xs font-bold
-                ${isActive ? "bg-white/20 text-white" : "bg-slate-800 text-slate-400"}
-              `}
-            >
+            <span className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-xs font-black ${isActive ? "bg-[#F7FBFC]/18 text-[#F7FBFC]" : "bg-[#769FCD]/18 text-[#253237]/58"}`}>
               {count}
             </span>
           </button>

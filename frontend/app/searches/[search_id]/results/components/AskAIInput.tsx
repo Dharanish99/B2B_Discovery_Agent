@@ -31,27 +31,19 @@ export function AskAIInput({ value, onChange, onSubmit, loading }: AskAIInputPro
 
   function handleChipClick(q: string) {
     onChange(q);
-    // Auto-submit on chip click — slight delay to let state update
     setTimeout(onSubmit, 10);
   }
 
   return (
-    <div className="space-y-3">
-      {/* Suggestion chips */}
+    <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
         {SUGGESTED_QUESTIONS.map((q) => (
-          <button
-            key={q}
-            onClick={() => handleChipClick(q)}
-            disabled={loading}
-            className="px-3 py-1.5 rounded-full bg-slate-800 hover:bg-violet-500/20 hover:border-violet-500/50 border border-slate-700 text-slate-400 hover:text-violet-300 text-xs font-medium transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
+          <button key={q} onClick={() => handleChipClick(q)} disabled={loading} className="chip-muted transition-all hover:border-[#769FCD] hover:text-[#253237] disabled:cursor-not-allowed disabled:opacity-45">
             {q}
           </button>
         ))}
       </div>
 
-      {/* Textarea */}
       <div className="relative">
         <textarea
           id="ask-ai-textarea"
@@ -61,51 +53,14 @@ export function AskAIInput({ value, onChange, onSubmit, loading }: AskAIInputPro
           rows={3}
           placeholder="Ask a question about your search results…"
           disabled={loading}
-          className={`w-full px-4 py-3 pr-20 rounded-xl bg-slate-800/80 border text-slate-200 placeholder-slate-600 text-sm resize-none focus:outline-none focus:ring-2 transition-all duration-150 ${
-            isOverLimit
-              ? "border-red-500/60 focus:ring-red-500/30"
-              : "border-slate-700 focus:ring-violet-500/30 focus:border-violet-500/50"
-          } disabled:opacity-50`}
+          className={`ui-input pr-20 resize-none ${isOverLimit ? "border-[#253237]" : ""} disabled:opacity-50`}
         />
-
-        {/* Character counter */}
-        <span
-          className={`absolute bottom-3 right-3 text-xs font-mono ${
-            isOverLimit
-              ? "text-red-400"
-              : remaining <= 50
-              ? "text-amber-400"
-              : "text-slate-600"
-          }`}
-        >
-          {remaining}
-        </span>
+        <span className={`absolute bottom-3 right-3 text-xs font-black ${isOverLimit ? "text-[#253237]" : "text-[#253237]/42"}`}>{remaining}</span>
       </div>
 
-      {/* Submit button */}
       <div className="flex justify-end">
-        <button
-          id="ask-ai-submit"
-          onClick={onSubmit}
-          disabled={!canSubmit}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-medium transition-all duration-150 active:scale-95"
-        >
-          {loading ? (
-            <>
-              <svg className="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-              </svg>
-              Asking…
-            </>
-          ) : (
-            <>
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-              </svg>
-              Ask
-            </>
-          )}
+        <button id="ask-ai-submit" onClick={onSubmit} disabled={!canSubmit} className="btn-primary px-5 py-2.5 text-sm">
+          {loading ? "Asking…" : "Ask →"}
         </button>
       </div>
     </div>

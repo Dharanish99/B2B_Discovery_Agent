@@ -1,22 +1,18 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const geist = Geist({
+  variable: "--font-sans",
   subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "B2B Lead Intelligence Platform",
+  title: "B2B Discovery Engine",
   description:
-    "AI-powered platform for discovering, profiling, and qualifying local B2B leads targeting Indian businesses.",
-  keywords: ["B2B", "lead generation", "AI", "Indian businesses", "sales intelligence"],
+    "A focused B2B lead discovery interface for building profiles, running searches, and reviewing qualified leads.",
+  keywords: ["B2B", "lead discovery", "sales intelligence", "Indian businesses"],
 };
 
 export default function RootLayout({
@@ -25,10 +21,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
+    <html lang="en" className={`${geist.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

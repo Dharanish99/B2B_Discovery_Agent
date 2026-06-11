@@ -5,6 +5,25 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 
+function AuthBrand() {
+  return (
+    <Link href="/" className="inline-flex items-center gap-3">
+      <span className="brand-mark">bd</span>
+      <span className="text-sm font-black uppercase tracking-[0.18em] text-[#253237]/68">Discovery Engine</span>
+    </Link>
+  );
+}
+
+function LoadingDots() {
+  return (
+    <span className="inline-flex gap-1" aria-hidden="true">
+      {[0, 1, 2].map((i) => (
+        <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#F7FBFC]" style={{ animationDelay: `${i * 120}ms` }} />
+      ))}
+    </span>
+  );
+}
+
 export default function SignupPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -39,33 +58,21 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 flex items-center justify-center p-4">
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-violet-600/10 rounded-full blur-3xl" />
-      </div>
-
-      <div className="relative w-full max-w-md">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-violet-600 mb-4 shadow-lg shadow-violet-500/30">
-            <svg className="w-7 h-7 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-            </svg>
+    <div className="app-canvas flex min-h-screen items-center justify-center px-4 py-10">
+      <div className="grid w-full max-w-5xl overflow-hidden rounded-[2rem] border border-[#769FCD]/35 bg-[#F7FBFC]/80 shadow-[0_30px_90px_rgba(37,50,55,0.13)] md:grid-cols-[1.05fr_0.95fr]">
+        <main className="p-6 sm:p-10">
+          <AuthBrand />
+          <div className="mt-12 max-w-md">
+            <p className="kicker">New account</p>
+            <h2 className="mt-5 text-4xl font-black tracking-[-0.06em] text-[#253237]">Create your workspace</h2>
+            <p className="mt-2 text-sm leading-6 text-[#253237]/62">Set up access, then move straight into the business profile that powers discovery.</p>
           </div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Create your account</h1>
-          <p className="text-slate-400 mt-1 text-sm">Start finding local B2B leads with AI</p>
-        </div>
 
-        <div className="bg-slate-900/60 backdrop-blur-xl border border-slate-800/60 rounded-2xl p-8 shadow-2xl">
-          <form onSubmit={handleSubmit} className="space-y-5">
-            {error && (
-              <div className="bg-red-500/10 border border-red-500/30 text-red-400 text-sm rounded-lg px-4 py-3">
-                {error}
-              </div>
-            )}
+          <form onSubmit={handleSubmit} className="mt-9 max-w-md space-y-5">
+            {error && <div className="alert-box">{error}</div>}
 
-            <div className="space-y-2">
-              <label htmlFor="email" className="block text-sm font-medium text-slate-300">Email address</label>
+            <div>
+              <label htmlFor="email" className="field-label">Email address</label>
               <input
                 id="email"
                 type="email"
@@ -74,12 +81,12 @@ export default function SignupPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@company.com"
-                className="w-full bg-slate-800/60 border border-slate-700/60 text-white placeholder-slate-500 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/60 transition-all"
+                className="ui-input"
               />
             </div>
 
-            <div className="space-y-2">
-              <label htmlFor="password" className="block text-sm font-medium text-slate-300">Password</label>
+            <div>
+              <label htmlFor="password" className="field-label">Password</label>
               <input
                 id="password"
                 type="password"
@@ -88,13 +95,13 @@ export default function SignupPage() {
                 minLength={8}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Min. 8 characters"
-                className="w-full bg-slate-800/60 border border-slate-700/60 text-white placeholder-slate-500 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/60 transition-all"
+                placeholder="Minimum 8 characters"
+                className="ui-input"
               />
             </div>
 
-            <div className="space-y-2">
-              <label htmlFor="confirm-password" className="block text-sm font-medium text-slate-300">Confirm password</label>
+            <div>
+              <label htmlFor="confirm-password" className="field-label">Confirm password</label>
               <input
                 id="confirm-password"
                 type="password"
@@ -103,37 +110,40 @@ export default function SignupPage() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Re-enter your password"
-                className="w-full bg-slate-800/60 border border-slate-700/60 text-white placeholder-slate-500 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/60 transition-all"
+                className="ui-input"
               />
             </div>
 
-            <button
-              id="create-account-button"
-              type="submit"
-              disabled={loading}
-              className="w-full bg-violet-600 hover:bg-violet-500 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold rounded-lg py-2.5 text-sm transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-violet-500/20"
-            >
-              {loading ? (
-                <>
-                  <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                  </svg>
-                  Creating account...
-                </>
-              ) : (
-                "Create Account"
-              )}
+            <button id="create-account-button" type="submit" disabled={loading} className="btn-primary w-full px-5 py-3.5 text-sm">
+              {loading ? <><LoadingDots /> Creating account</> : "Create account"}
             </button>
           </form>
 
-          <p className="text-center text-sm text-slate-400 mt-6">
+          <p className="mt-7 max-w-md text-center text-sm font-semibold text-[#253237]/58">
             Already have an account?{" "}
-            <Link href="/login" className="text-violet-400 hover:text-violet-300 font-medium transition-colors">
+            <Link href="/login" className="font-black text-[#253237] underline decoration-[#769FCD] underline-offset-4">
               Sign in
             </Link>
           </p>
-        </div>
+        </main>
+
+        <aside className="hidden bg-[#253237] p-10 text-[#F7FBFC] md:flex md:flex-col md:justify-between">
+          <div>
+            <span className="inline-flex rounded-full border border-[#F7FBFC]/22 px-3 py-1 text-xs font-black uppercase tracking-[0.18em] text-[#F7FBFC]/70">
+              Clean lead engine
+            </span>
+            <h1 className="mt-8 text-5xl font-black leading-[0.95] tracking-[-0.07em]">
+              A product face for your discovery backend.
+            </h1>
+            <p className="mt-5 text-sm leading-7 text-[#F7FBFC]/70">
+              The UI is restrained and practical, with strong typography and a simple palette instead of generic AI gradients.
+            </p>
+          </div>
+          <div className="rounded-3xl border border-[#F7FBFC]/18 bg-[#F7FBFC]/8 p-5">
+            <p className="text-xs font-black uppercase tracking-[0.2em] text-[#F7FBFC]/58">Next step</p>
+            <p className="mt-2 text-xl font-black tracking-[-0.04em]">Create profile → review → discover</p>
+          </div>
+        </aside>
       </div>
     </div>
   );

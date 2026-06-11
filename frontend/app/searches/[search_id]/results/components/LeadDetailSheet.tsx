@@ -1,9 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import type { Lead } from "@/types/lead";
 import { LabelBadge } from "./LabelBadge";
-import { ScoreBadge } from "./ScoreBadge";
 
 interface LeadDetailSheetProps {
   lead: Lead | null;
@@ -14,18 +12,13 @@ function Field({ label, value, href }: { label: string; value: string | null | u
   const display = value ?? "—";
   return (
     <div>
-      <p className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-1">{label}</p>
+      <p className="mb-1 text-xs font-black uppercase tracking-[0.16em] text-[#253237]/42">{label}</p>
       {href && value ? (
-        <a
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-violet-400 hover:text-violet-300 text-sm break-all underline underline-offset-2 transition-colors"
-        >
+        <a href={href} target="_blank" rel="noopener noreferrer" className="break-all text-sm font-bold text-[#253237] underline decoration-[#769FCD] underline-offset-4 hover:text-[#769FCD]">
           {display}
         </a>
       ) : (
-        <p className="text-white text-sm break-all">{display}</p>
+        <p className="break-all text-sm font-semibold text-[#253237]/78">{display}</p>
       )}
     </div>
   );
@@ -33,24 +26,20 @@ function Field({ label, value, href }: { label: string; value: string | null | u
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="border-t border-slate-800/60 pt-5 mt-5 first:border-t-0 first:pt-0 first:mt-0">
-      <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">{title}</h3>
+    <section className="border-t border-[#769FCD]/35 pt-5 first:border-t-0 first:pt-0">
+      <h3 className="mb-4 text-xs font-black uppercase tracking-[0.2em] text-[#253237]/45">{title}</h3>
       <div className="space-y-4">{children}</div>
-    </div>
+    </section>
   );
 }
 
 function DisabledButton({ children, id }: { children: React.ReactNode; id: string }) {
   return (
     <div className="relative group">
-      <button
-        id={id}
-        disabled
-        className="w-full py-2.5 px-4 rounded-xl border border-slate-700 text-slate-500 text-sm font-medium cursor-not-allowed bg-slate-900/40 flex items-center justify-center gap-2"
-      >
+      <button id={id} disabled className="w-full cursor-not-allowed rounded-2xl border border-[#769FCD]/35 bg-[#769FCD]/12 px-4 py-2.5 text-sm font-black text-[#253237]/42">
         {children}
       </button>
-      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-800 text-slate-300 text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-10 border border-slate-700">
+      <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#769FCD]/35 bg-[#253237] px-3 py-1 text-xs font-bold text-[#F7FBFC] opacity-0 transition-opacity group-hover:opacity-100">
         Coming soon
       </div>
     </div>
@@ -60,68 +49,34 @@ function DisabledButton({ children, id }: { children: React.ReactNode; id: strin
 export function LeadDetailSheet({ lead, onClose }: LeadDetailSheetProps) {
   if (!lead) return null;
 
-  // Extract domain from source URL
   let sourceDomain = lead.source_url;
-  try {
-    sourceDomain = new URL(lead.source_url).hostname;
-  } catch {
-    // keep raw url
-  }
+  try { sourceDomain = new URL(lead.source_url).hostname; } catch {}
 
   const CONFIDENCE_DISPLAY: Record<string, string> = { high: "High", medium: "Medium", low: "Low" };
-  const confidenceDisplay = lead.confidence_level
-    ? (CONFIDENCE_DISPLAY[lead.confidence_level] ?? lead.confidence_level)
-    : null;
+  const confidenceDisplay = lead.confidence_level ? (CONFIDENCE_DISPLAY[lead.confidence_level] ?? lead.confidence_level) : null;
 
-  const dateStr = lead.date_found
-    ? new Date(lead.date_found).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
-    : null;
+  const dateStr = lead.date_found ? new Date(lead.date_found).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : null;
 
   return (
     <>
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 transition-opacity"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-
-      {/* Sheet */}
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Lead detail: ${lead.business_name}`}
-        className="fixed right-0 top-0 bottom-0 w-full max-w-lg z-50 bg-slate-950 border-l border-slate-800/60 shadow-2xl flex flex-col"
-      >
-        {/* Header */}
-        <div className="flex items-start justify-between p-6 border-b border-slate-800/60 shrink-0">
-          <div className="flex-1 min-w-0 mr-4">
-            <h2 className="text-white font-bold text-lg leading-tight truncate">{lead.business_name}</h2>
-            {lead.category && (
-              <p className="text-slate-400 text-sm mt-0.5">{lead.category}</p>
-            )}
-            <div className="flex items-center gap-3 mt-3">
-              <LabelBadge label={lead.label} size="md" />
-              <span className="text-slate-500 text-xs font-medium">Fit Score</span>
-              <span className="text-white font-bold text-lg">{lead.fit_score}<span className="text-slate-500 text-sm font-normal">/100</span></span>
+      <div className="fixed inset-0 z-40 bg-[#253237]/50 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
+      <div role="dialog" aria-modal="true" aria-label={`Lead detail: ${lead.business_name}`} className="fixed bottom-0 right-0 top-0 z-50 flex w-full max-w-xl flex-col border-l border-[#769FCD]/35 bg-[#F7FBFC] shadow-[0_0_90px_rgba(37,50,55,0.22)]">
+        <div className="shrink-0 border-b border-[#769FCD]/35 p-6">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-black uppercase tracking-[0.2em] text-[#253237]/42">Lead detail</p>
+              <h2 className="mt-2 truncate text-2xl font-black tracking-[-0.05em] text-[#253237]">{lead.business_name}</h2>
+              {lead.category && <p className="mt-1 text-sm font-semibold text-[#253237]/58">{lead.category}</p>}
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <LabelBadge label={lead.label} size="md" />
+                <span className="rounded-full bg-[#253237] px-3 py-1 text-sm font-black text-[#F7FBFC]">{lead.fit_score}/100</span>
+              </div>
             </div>
+            <button id="close-lead-detail-sheet" onClick={onClose} className="shrink-0 rounded-full px-3 py-1.5 text-lg font-black text-[#253237]/55 hover:bg-[#769FCD]/18 hover:text-[#253237]" aria-label="Close">×</button>
           </div>
-          <button
-            id="close-lead-detail-sheet"
-            onClick={onClose}
-            className="shrink-0 w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-            aria-label="Close"
-          >
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
         </div>
 
-        {/* Scrollable body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-0">
-
-          {/* Contact */}
+        <div className="flex-1 space-y-6 overflow-y-auto p-6">
           <Section title="Contact Information">
             <div className="grid grid-cols-2 gap-4">
               <Field label="Phone" value={lead.phone} />
@@ -132,7 +87,6 @@ export function LeadDetailSheet({ lead, onClose }: LeadDetailSheetProps) {
             <Field label="Location" value={lead.location} />
           </Section>
 
-          {/* Discovery */}
           <Section title="Discovery Details">
             <div className="grid grid-cols-2 gap-4">
               <Field label="Source Type" value={lead.source_type} />
@@ -142,48 +96,40 @@ export function LeadDetailSheet({ lead, onClose }: LeadDetailSheetProps) {
             <Field label="Date Found" value={dateStr} />
           </Section>
 
-          {/* Match section */}
           <Section title="Match Analysis">
             {lead.match_reason ? (
-              <div className="bg-violet-500/10 border border-violet-500/20 rounded-xl p-4">
-                <p className="text-violet-200 text-sm leading-relaxed">{lead.match_reason}</p>
+              <div className="rounded-2xl bg-[#253237] p-4 text-[#F7FBFC]">
+                <p className="text-sm leading-7 text-[#F7FBFC]/88">{lead.match_reason}</p>
               </div>
-            ) : (
-              <p className="text-slate-500 text-sm">No match analysis available.</p>
-            )}
+            ) : <p className="text-sm font-semibold text-[#253237]/48">No match analysis available.</p>}
 
             {lead.suggested_action && (
-              <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-4">
-                <p className="text-xs font-semibold text-emerald-400 uppercase tracking-wide mb-1.5">Suggested Action</p>
-                <p className="text-emerald-200 text-sm leading-relaxed">{lead.suggested_action}</p>
+              <div className="rounded-2xl border border-[#769FCD]/35 bg-[#769FCD]/14 p-4">
+                <p className="mb-1.5 text-xs font-black uppercase tracking-[0.18em] text-[#253237]/45">Suggested Action</p>
+                <p className="text-sm font-semibold leading-7 text-[#253237]/72">{lead.suggested_action}</p>
               </div>
             )}
           </Section>
 
-          {/* Description */}
           {lead.description && (
             <Section title="Business Description">
-              <p className="text-slate-300 text-sm leading-relaxed">{lead.description}</p>
+              <p className="text-sm leading-7 text-[#253237]/70">{lead.description}</p>
             </Section>
           )}
 
-          {/* Factor Breakdown */}
           {lead.factor_breakdown && Object.keys(lead.factor_breakdown).length > 0 && (
             <Section title="Score Breakdown">
-              <div className="space-y-2">
+              <div className="space-y-3">
                 {Object.entries(lead.factor_breakdown).map(([key, val]) => {
                   const label = key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-                  const pct = Math.round((val / 20) * 100); // assuming max 20 per factor
+                  const pct = Math.round((val / 20) * 100);
                   return (
-                    <div key={key} className="flex items-center gap-3">
-                      <span className="text-slate-400 text-xs w-40 shrink-0">{label}</span>
-                      <div className="flex-1 bg-slate-800 rounded-full h-1.5">
-                        <div
-                          className="bg-violet-500 h-1.5 rounded-full transition-all"
-                          style={{ width: `${Math.min(pct, 100)}%` }}
-                        />
+                    <div key={key} className="grid grid-cols-[10rem_1fr_2rem] items-center gap-3">
+                      <span className="text-xs font-bold text-[#253237]/55">{label}</span>
+                      <div className="h-2 rounded-full bg-[#769FCD]/20">
+                        <div className="h-2 rounded-full bg-[#253237] transition-all" style={{ width: `${Math.min(pct, 100)}%` }} />
                       </div>
-                      <span className="text-slate-300 text-xs w-8 text-right tabular-nums">{Number(val).toFixed(1)}</span>
+                      <span className="text-right text-xs font-black tabular-nums text-[#253237]/70">{Number(val).toFixed(1)}</span>
                     </div>
                   );
                 })}
@@ -192,28 +138,12 @@ export function LeadDetailSheet({ lead, onClose }: LeadDetailSheetProps) {
           )}
         </div>
 
-        {/* Footer actions */}
-        <div className="p-6 border-t border-slate-800/60 space-y-3 shrink-0 bg-slate-950">
+        <div className="shrink-0 space-y-3 border-t border-[#769FCD]/35 bg-[#F7FBFC] p-6">
           <div className="grid grid-cols-2 gap-3">
-            <DisabledButton id="research-lead-button">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-              Research Lead
-            </DisabledButton>
-            <DisabledButton id="outreach-draft-button">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-              </svg>
-              Outreach Draft
-            </DisabledButton>
+            <DisabledButton id="research-lead-button">Research Lead</DisabledButton>
+            <DisabledButton id="outreach-draft-button">Outreach Draft</DisabledButton>
           </div>
-          <button
-            onClick={onClose}
-            className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-medium transition-colors"
-          >
-            Close
-          </button>
+          <button onClick={onClose} className="btn-secondary w-full px-5 py-3 text-sm">Close</button>
         </div>
       </div>
     </>
