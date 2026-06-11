@@ -114,6 +114,35 @@ def calculate_source_confidence(
     if name_only_flag:
         adjustments["name_only_penalty"] = -10
 
+    # Phase 14: IndiaMART-specific additional signals (read from normalized_payload)
+    payload = lead.get("normalized_payload") or {}
+    if lead.get("source_type") == ST.APIFY_INDIAMART or payload.get("gstNumber") or payload.get("gstin"):
+        has_gst = bool(
+            payload.get("gstNumber") or payload.get("gstin") or payload.get("gst")
+            or payload.get("gstVerified") or payload.get("isGSTVerified")
+        )
+        if has_gst:
+            adjustments["has_gst"] = 8
+
+        has_turnover = bool(payload.get("turnover") or payload.get("annualTurnover"))
+        if has_turnover:
+            adjustments["has_turnover"] = 5
+
+        has_employees = bool(payload.get("employeeCount") or payload.get("numberOfEmployees"))
+        if has_employees:
+            adjustments["has_employee_count"] = 5
+
+        has_product = bool(
+            lead.get("product_or_service")
+            or lead.get("products")
+            or payload.get("product_or_service")
+            or payload.get("products")
+        )
+        if has_product and "has_rating" not in adjustments:
+            # Only boost if not already boosted via rating (avoid double-counting)
+            adjustments["has_product_info"] = 10
+
+
     # ── Cross-source boosts ────────────────────────────────────────────────────
     unique_sources = set(matched_sources)
     if len(unique_sources) >= 3:

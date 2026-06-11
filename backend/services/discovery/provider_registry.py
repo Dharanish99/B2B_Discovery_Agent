@@ -155,12 +155,10 @@ def build_default_registry() -> ProviderRegistry:
     except Exception as exc:
         logger.warning("[provider_registry] JustDial provider not registered: %s", exc)
 
-    # ── Apify IndiaMART ───────────────────────────────────────────────────────
+    # ── IndiaMART (Phase 14 — dedicated provider) ────────────────────────────────
     try:
-        from services.discovery.providers.apify_provider import ApifyProvider
-        from services.discovery.adapters.indiamart_actor_adapter import IndiaMARTActorAdapter
-        from services.discovery.normalization.source_type import APIFY_INDIAMART
-        registry.register(ApifyProvider(adapter=IndiaMARTActorAdapter(), source_type_override=APIFY_INDIAMART))
+        from services.discovery.providers.indiamart_provider import IndiaMARTProvider
+        registry.register(IndiaMARTProvider())
     except Exception as exc:
         logger.warning("[provider_registry] IndiaMART provider not registered: %s", exc)
 

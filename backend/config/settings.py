@@ -106,6 +106,18 @@ class Settings(BaseSettings):
     #   start_urls      → {"startUrls": [{"url": "..."}], "maxItems": N}
     APIFY_JUSTDIAL_INPUT_MODE: str = "category_city"
 
+    # ── Phase 14: IndiaMART-specific tuning ────────────────────────────────
+    # Read by IndiaMARTActorAdapter and IndiaMARTProvider.
+    # These override the generic APIFY_* defaults for IndiaMART only.
+    APIFY_INDIAMART_MAX_ITEMS: int = 50             # Max listings to fetch per run
+    APIFY_INDIAMART_DETAIL_MODE: bool = False       # True = fetch detail pages (slow/costly)
+    APIFY_INDIAMART_TIMEOUT_SECONDS: int = 180      # Per-run timeout
+    # Input mode for IndiaMART actor — must be one of:
+    #   query_city      → {"query": "...", "city": "...", "maxItems": N}
+    #   search_queries  → {"searchQueries": [...], "location": "...", "maxResultsPerQuery": N}
+    #   search_url      → {"url": "https://dir.indiamart.com/search.mp?ss=..."}
+    APIFY_INDIAMART_INPUT_MODE: str = "query_city"
+
     # Future source flags
     DEEP_SEARCH_ENABLED: bool = False
     DEEP_SEARCH_TOP_N: int = 20

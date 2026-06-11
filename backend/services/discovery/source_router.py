@@ -157,6 +157,7 @@ class SourceRouter:
         # Phase 13: check token availability for specific skip reasons
         apify_token = getattr(settings, "APIFY_TOKEN", "")
         jd_token_ok = bool(apify_token)
+        im_token_ok = jd_token_ok  # same token for all Apify providers
 
         # Precise JustDial skip reason
         def _jd_skip_reason() -> str:
@@ -165,6 +166,14 @@ class SourceRouter:
             if not jd_token_ok:
                 return "Skipped JustDial: APIFY_TOKEN is missing"
             return "Skipped JustDial: APIFY_JUSTDIAL_ENABLED=false"
+
+        # Precise IndiaMART skip reason (Phase 14)
+        def _im_skip_reason() -> str:
+            if not apify_enabled:
+                return "Skipped IndiaMART: APIFY_ENABLED=false"
+            if not im_token_ok:
+                return "Skipped IndiaMART: APIFY_TOKEN is missing"
+            return "Skipped IndiaMART: APIFY_INDIAMART_ENABLED=false"
 
         primary:   list[str] = []
         secondary: list[str] = []
@@ -179,17 +188,14 @@ class SourceRouter:
                 primary.append(ST.APIFY_JUSTDIAL)
             else:
                 skipped[ST.APIFY_JUSTDIAL] = _jd_skip_reason()
-            skipped[ST.APIFY_INDIAMART] = "Skipped IndiaMART: not relevant for local service businesses"
+            skipped[ST.APIFY_INDIAMART] = "Skipped IndiaMART: search type is local_service_business — not supplier discovery"
 
         elif search_type == "b2b_supplier_or_manufacturer":
             primary = [ST.GOOGLE_PLACES, ST.TAVILY]
-            if im_enabled:
+            if im_enabled and im_token_ok:
                 primary.append(ST.APIFY_INDIAMART)
             else:
-                skipped[ST.APIFY_INDIAMART] = (
-                    "APIFY_INDIAMART_ENABLED=false" if apify_enabled
-                    else "APIFY_ENABLED=false"
-                )
+                skipped[ST.APIFY_INDIAMART] = _im_skip_reason()
             # JustDial secondary only for local supplier/distributor/retailer signals
             combined = self._profile_text(business_profile)
             local_supplier_signals = frozenset({"retailer", "dealer", "local supplier", "distributor", "stockist"})
@@ -212,7 +218,7 @@ class SourceRouter:
                 skipped[ST.TRACXN]        = "STARTUP_SOURCES_ENABLED=false"
             skipped[ST.GOOGLE_PLACES]   = "Less relevant for startup discovery"
             skipped[ST.APIFY_JUSTDIAL]  = "Skipped JustDial: search type is startup_discovery — not lead directory"
-            skipped[ST.APIFY_INDIAMART] = "Skipped IndiaMART: not relevant for startup discovery"
+            skipped[ST.APIFY_INDIAMART] = "Skipped IndiaMART: search type is startup_discovery"
 
         elif search_type == "market_signal_discovery":
             primary = [ST.TAVILY]
@@ -222,7 +228,7 @@ class SourceRouter:
                 skipped[ST.FORUM_SIGNAL] = "FORUM_SIGNALS_ENABLED=false"
             skipped[ST.GOOGLE_PLACES]   = "Less relevant for market signal discovery"
             skipped[ST.APIFY_JUSTDIAL]  = "Skipped JustDial: market_signal_discovery mode — not lead directory"
-            skipped[ST.APIFY_INDIAMART] = "Skipped IndiaMART: market_signal_discovery mode — not lead directory"
+            skipped[ST.APIFY_INDIAMART] = "Skipped IndiaMART: search type is market_signal_discovery — not supplier discovery"
 
         else:  # mixed
             primary = [ST.GOOGLE_PLACES, ST.TAVILY]
@@ -232,13 +238,12 @@ class SourceRouter:
                 skipped[ST.APIFY_JUSTDIAL] = _jd_skip_reason()
             # IndiaMART only if supplier terms present
             combined = self._profile_text(business_profile)
-            if im_enabled and self._matches_any(combined, _INDIAMART_SIGNAL_KEYWORDS):
+            if im_enabled and im_token_ok and self._matches_any(combined, _INDIAMART_SIGNAL_KEYWORDS):
                 primary.append(ST.APIFY_INDIAMART)
-            elif not im_enabled:
-                skipped[ST.APIFY_INDIAMART] = (
-                    "APIFY_INDIAMART_ENABLED=false" if apify_enabled
-                    else "APIFY_ENABLED=false"
-                )
+            elif im_enabled and im_token_ok:
+                skipped[ST.APIFY_INDIAMART] = "Skipped IndiaMART: target profile does not indicate supplier/manufacturer/product discovery"
+            else:
+                skipped[ST.APIFY_INDIAMART] = _im_skip_reason()
 
         # ── Deep search extra sources ─────────────────────────────────────────
         if search_mode == "deep" and deep_enabled:

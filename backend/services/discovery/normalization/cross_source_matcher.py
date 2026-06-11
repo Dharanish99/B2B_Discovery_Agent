@@ -8,10 +8,11 @@ Raw leads are NEVER deleted — they remain as audit trail.
 Only the canonical merged lead moves forward to qualification.
 
 Matching signals (in priority order):
-  1. Exact normalized phone match         → strong match
-  2. Exact website domain match           → strong match
-  3. Name similarity >= 0.88 + same city  → strong match
-  4. Name similarity >= 0.78 + address similarity >= 0.70 → probable match
+  1. Exact GSTIN match (IndiaMART)         → strong match (Phase 14)
+  2. Exact normalized phone match          → strong match
+  3. Exact website domain match            → strong match
+  4. Name similarity >= 0.88 + same city  → strong match
+  5. Name similarity >= 0.78 + address similarity >= 0.70 → probable match
 
 Uses difflib.SequenceMatcher — no heavy fuzzy library required.
 Thresholds are conservative to avoid false merges.
@@ -72,6 +73,22 @@ def _normalize_phone(phone: Optional[str]) -> Optional[str]:
     return digits[-10:] if len(digits) >= 10 else digits if digits else None
 
 
+def _extract_gstin(lead: RawLeadNormalized) -> Optional[str]:
+    """
+    Extract and normalize GSTIN from lead's normalized_payload.
+    GSTIN is a 15-character alphanumeric unique supplier identifier.
+    Returns None if not present or format is invalid.
+    """
+    payload = lead.normalized_payload or {}
+    for key in ("gstin", "gstNumber", "gst"):
+        val = payload.get(key)
+        if isinstance(val, str):
+            cleaned = re.sub(r"\s+", "", val).upper()
+            if len(cleaned) >= 15:  # GSTIN is exactly 15 chars
+                return cleaned
+    return None
+
+
 def _similarity(a: str, b: str) -> float:
     """Compute SequenceMatcher ratio between two strings."""
     if not a or not b:
@@ -104,6 +121,18 @@ def _pick_canonical(leads: list[RawLeadNormalized]) -> RawLeadNormalized:
             canonical.location = other.location
         if canonical.rating is None and other.rating is not None:
             canonical.rating = other.rating
+        # Phase 14: Preserve IndiaMART product/supplier fields in canonical lead
+        if not canonical.product_or_service and other.product_or_service:
+            canonical.product_or_service = other.product_or_service
+        if not canonical.products and other.products:
+            canonical.products = other.products
+        # Merge normalized_payload: IndiaMART fields supplement other sources
+        if other.normalized_payload:
+            merged_payload = dict(other.normalized_payload)
+            if canonical.normalized_payload:
+                # canonical takes priority; other only fills missing keys
+                merged_payload.update(canonical.normalized_payload)
+            canonical.normalized_payload = merged_payload
 
     return canonical
 
@@ -171,6 +200,7 @@ def match_leads(
     # ── Build index structures ────────────────────────────────────────────────
     phone_index:  dict[str, list[int]] = {}
     domain_index: dict[str, list[int]] = {}
+    gstin_index:  dict[str, list[int]] = {}  # Phase 14: IndiaMART GSTIN index
 
     for i, lead in enumerate(leads):
         phone_key = _normalize_phone(lead.phone)
@@ -180,6 +210,21 @@ def match_leads(
         domain_key = _extract_domain(lead.website)
         if domain_key:
             domain_index.setdefault(domain_key, []).append(i)
+
+        gstin_key = _extract_gstin(lead)  # Phase 14
+        if gstin_key:
+            gstin_index.setdefault(gstin_key, []).append(i)
+
+    # ── GSTIN matches (strongest — unique supplier identifier) ────────────────
+    for indices in gstin_index.values():
+        if len(indices) > 1:
+            for j in range(1, len(indices)):
+                union(indices[0], indices[j])
+                logger.debug(
+                    "[cross_source_matcher] GSTIN match: '%s' ↔ '%s'",
+                    leads[indices[0]].business_name,
+                    leads[indices[j]].business_name,
+                )
 
     # ── Phone matches (strong) ────────────────────────────────────────────────
     for indices in phone_index.values():
@@ -256,8 +301,11 @@ def match_leads(
         # Detect match signals for logging
         match_signals: list[str] = []
         if len(group_leads) > 1:
-            phones = {_normalize_phone(l.phone) for l in group_leads if l.phone}
+            phones  = {_normalize_phone(l.phone) for l in group_leads if l.phone}
             domains = {_extract_domain(l.website) for l in group_leads if l.website}
+            gstins  = {_extract_gstin(l) for l in group_leads if _extract_gstin(l)}
+            if len(gstins) == 1:
+                match_signals.append("same_gstin")
             if len(phones) == 1:
                 match_signals.append("same_phone")
             if len(domains) == 1:
@@ -271,10 +319,13 @@ def match_leads(
             confidence_boost = 10
         if len(sources_found) >= 3:
             confidence_boost = 15
+        if "same_gstin" in match_signals:
+            confidence_boost += 10   # GSTIN is unique — strongest trust signal
         if "same_phone" in match_signals:
             confidence_boost += 5
         if "same_domain" in match_signals:
             confidence_boost += 5
+
 
         results.append(CrossSourceMatchResult(
             canonical_lead=canonical,
