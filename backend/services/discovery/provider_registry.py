@@ -148,12 +148,10 @@ def build_default_registry() -> ProviderRegistry:
     except Exception as exc:
         logger.error("[provider_registry] Failed to register Tavily: %s", exc)
 
-    # ── Apify JustDial ────────────────────────────────────────────────────────
+    # ── JustDial (Phase 13 — dedicated provider) ─────────────────────────────────
     try:
-        from services.discovery.providers.apify_provider import ApifyProvider
-        from services.discovery.adapters.justdial_actor_adapter import JustDialActorAdapter
-        from services.discovery.normalization.source_type import APIFY_JUSTDIAL
-        registry.register(ApifyProvider(adapter=JustDialActorAdapter(), source_type_override=APIFY_JUSTDIAL))
+        from services.discovery.providers.justdial_provider import JustDialProvider
+        registry.register(JustDialProvider())
     except Exception as exc:
         logger.warning("[provider_registry] JustDial provider not registered: %s", exc)
 

@@ -193,3 +193,66 @@ Next Tasks: BE-005, BE-006, DISC-001, FE-005
 - AI failure is gracefully degraded — profile is saved even if AI is unavailable.
 - AI service uses provider abstraction; switching from Ollama to Groq only requires
   updating AI_PROVIDER and AI_BASE_URL in settings — no business logic changes.
+
+---
+
+## Phase 12 — Discovery & Enrichment V2 Foundation: COMPLETED
+
+Completed:
+- Provider architecture (DiscoveryProvider, ProviderRegistry, SourceRouter)
+- Apify integration (ApifyClientWrapper, ApifyProvider generic)
+- JustDial and IndiaMART actor adapters (foundation)
+- Normalization layer (RawLeadNormalized, CrossSourceMatcher, SourceConfidenceCalculator)
+- V2 orchestrators (discovery_orchestrator_v2, enrichment_orchestrator_v2)
+- Feature flags (DISCOVERY_V2_ENABLED, APIFY_ENABLED, APIFY_JUSTDIAL_ENABLED)
+- DB migration 012_discovery_v2_schema.sql
+- 83 unit tests, all passing
+
+Notes:
+- All V2 code behind DISCOVERY_V2_ENABLED=false — existing pipeline unchanged
+- source_confidence is separate from fit_score (never combined)
+- Raw source evidence preserved for audit/debugging
+
+---
+
+## Phase 13 — JustDial Apify Integration Hardening and Production Enablement: COMPLETED
+
+Completed:
+- Hardened JustDialActorAdapter:
+  - 3 configurable input modes: category_city, search_queries, start_urls
+  - Multi-keyword query generation from full profile
+  - Extended field variants (storeName, listingName, formattedAddress, mobileNumber, officialWebsite, profileUrl, averageRating, numberOfReviews, jdVerified, claimed)
+  - List phone/email handling — first value normalized, full list preserved
+  - working_hours support (workingHours, hours, timings) → normalized_payload
+  - photos_count → normalized_payload
+  - Name-only confidence penalty (-10)
+  - Working hours confidence boost (+5)
+- New dedicated JustDialProvider class (replaces generic ApifyProvider):
+  - is_enabled() checks all 3 flags including APIFY_TOKEN
+  - supports() filters to local_service_business and mixed search types
+  - 9-field structured trace logging on every run
+  - Dev-mode sample saving
+- Hardened SourceRouter with detailed skip reasons:
+  - "Skipped JustDial: APIFY_TOKEN is missing"
+  - "Skipped JustDial: search type is startup_discovery — not lead directory"
+  - "Skipped JustDial: manufacturer/supplier profile — IndiaMART more appropriate"
+- SourceConfidenceCalculator: working_hours boost (+5), review_count separate key (+5), name_only penalty (-10)
+- New settings: APIFY_JUSTDIAL_MAX_ITEMS, APIFY_JUSTDIAL_DETAIL_MODE, APIFY_JUSTDIAL_TIMEOUT_SECONDS, APIFY_JUSTDIAL_INPUT_MODE
+- Probe script: backend/scripts/probe_justdial_actor.py
+- Updated docs/SOURCE_EVALUATION.md (full JustDial section)
+- 73 new Phase 13 unit tests, all passing
+- Existing MVP pipeline remains functional (DISCOVERY_V2_ENABLED=false)
+
+Notes:
+- JustDial enabled only when: APIFY_ENABLED=true, APIFY_JUSTDIAL_ENABLED=true, APIFY_TOKEN present
+- JustDial selected only for local_service_business and mixed search types
+- If JustDial fails, search continues with Google/Tavily (graceful degradation)
+- source_confidence remains separate from fit_score
+- Actor schema unvalidated — probe script ready for when APIFY_TOKEN is available
+
+Activation:
+  DISCOVERY_V2_ENABLED=true
+  APIFY_ENABLED=true
+  APIFY_TOKEN=your_apify_token_here
+  APIFY_JUSTDIAL_ENABLED=true
+

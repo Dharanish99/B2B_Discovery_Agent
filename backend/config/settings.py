@@ -94,6 +94,18 @@ class Settings(BaseSettings):
     APIFY_MAX_ITEMS_PER_SOURCE: int = 50
     APIFY_MAX_ACTOR_RETRIES: int = 2
 
+    # ── Phase 13: JustDial-specific tuning ───────────────────────────────────
+    # Read by JustDialActorAdapter and JustDialProvider.
+    # These override the generic APIFY_* defaults for JustDial only.
+    APIFY_JUSTDIAL_MAX_ITEMS: int = 50              # Max listings to fetch per run
+    APIFY_JUSTDIAL_DETAIL_MODE: bool = False        # True = fetch detail pages (slow/costly)
+    APIFY_JUSTDIAL_TIMEOUT_SECONDS: int = 180       # Per-run timeout
+    # Input mode for JustDial actor — must be one of:
+    #   category_city   → {"category": "...", "city": "...", "maxItems": N}
+    #   search_queries  → {"searchQueries": [...], "maxItems": N}
+    #   start_urls      → {"startUrls": [{"url": "..."}], "maxItems": N}
+    APIFY_JUSTDIAL_INPUT_MODE: str = "category_city"
+
     # Future source flags
     DEEP_SEARCH_ENABLED: bool = False
     DEEP_SEARCH_TOP_N: int = 20

@@ -154,6 +154,18 @@ class SourceRouter:
         forum_enabled = getattr(settings, "FORUM_SIGNALS_ENABLED", False)
         startup_enabled = getattr(settings, "STARTUP_SOURCES_ENABLED", False)
 
+        # Phase 13: check token availability for specific skip reasons
+        apify_token = getattr(settings, "APIFY_TOKEN", "")
+        jd_token_ok = bool(apify_token)
+
+        # Precise JustDial skip reason
+        def _jd_skip_reason() -> str:
+            if not apify_enabled:
+                return "Skipped JustDial: APIFY_ENABLED=false"
+            if not jd_token_ok:
+                return "Skipped JustDial: APIFY_TOKEN is missing"
+            return "Skipped JustDial: APIFY_JUSTDIAL_ENABLED=false"
+
         primary:   list[str] = []
         secondary: list[str] = []
         skipped:   dict[str, str] = {}
@@ -163,14 +175,11 @@ class SourceRouter:
 
         if search_type == "local_service_business":
             primary = [ST.GOOGLE_PLACES, ST.TAVILY]
-            if jd_enabled:
+            if jd_enabled and jd_token_ok:
                 primary.append(ST.APIFY_JUSTDIAL)
             else:
-                skipped[ST.APIFY_JUSTDIAL] = (
-                    "APIFY_JUSTDIAL_ENABLED=false" if apify_enabled
-                    else "APIFY_ENABLED=false"
-                )
-            skipped[ST.APIFY_INDIAMART] = "Not relevant for local service businesses"
+                skipped[ST.APIFY_JUSTDIAL] = _jd_skip_reason()
+            skipped[ST.APIFY_INDIAMART] = "Skipped IndiaMART: not relevant for local service businesses"
 
         elif search_type == "b2b_supplier_or_manufacturer":
             primary = [ST.GOOGLE_PLACES, ST.TAVILY]
@@ -181,14 +190,17 @@ class SourceRouter:
                     "APIFY_INDIAMART_ENABLED=false" if apify_enabled
                     else "APIFY_ENABLED=false"
                 )
-            # JustDial is secondary for local supplier/distributor signals
+            # JustDial secondary only for local supplier/distributor/retailer signals
             combined = self._profile_text(business_profile)
-            if jd_enabled and self._matches_any(combined, _INDIAMART_SIGNAL_KEYWORDS):
+            local_supplier_signals = frozenset({"retailer", "dealer", "local supplier", "distributor", "stockist"})
+            has_local_signal = self._matches_any(combined, local_supplier_signals)
+            if jd_enabled and jd_token_ok and has_local_signal:
                 secondary.append(ST.APIFY_JUSTDIAL)
-            elif not jd_enabled:
+            else:
                 skipped[ST.APIFY_JUSTDIAL] = (
-                    "APIFY_JUSTDIAL_ENABLED=false" if apify_enabled
-                    else "APIFY_ENABLED=false"
+                    "Skipped JustDial: manufacturer/supplier profile — IndiaMART more appropriate"
+                    if (apify_enabled and jd_token_ok)
+                    else _jd_skip_reason()
                 )
 
         elif search_type == "startup_discovery":
@@ -199,8 +211,8 @@ class SourceRouter:
                 skipped[ST.STARTUP_INDIA] = "STARTUP_SOURCES_ENABLED=false"
                 skipped[ST.TRACXN]        = "STARTUP_SOURCES_ENABLED=false"
             skipped[ST.GOOGLE_PLACES]   = "Less relevant for startup discovery"
-            skipped[ST.APIFY_JUSTDIAL]  = "Not relevant for startup discovery"
-            skipped[ST.APIFY_INDIAMART] = "Not relevant for startup discovery"
+            skipped[ST.APIFY_JUSTDIAL]  = "Skipped JustDial: search type is startup_discovery — not lead directory"
+            skipped[ST.APIFY_INDIAMART] = "Skipped IndiaMART: not relevant for startup discovery"
 
         elif search_type == "market_signal_discovery":
             primary = [ST.TAVILY]
@@ -209,18 +221,15 @@ class SourceRouter:
             else:
                 skipped[ST.FORUM_SIGNAL] = "FORUM_SIGNALS_ENABLED=false"
             skipped[ST.GOOGLE_PLACES]   = "Less relevant for market signal discovery"
-            skipped[ST.APIFY_JUSTDIAL]  = "Forum/signal mode — not lead discovery"
-            skipped[ST.APIFY_INDIAMART] = "Forum/signal mode — not lead discovery"
+            skipped[ST.APIFY_JUSTDIAL]  = "Skipped JustDial: market_signal_discovery mode — not lead directory"
+            skipped[ST.APIFY_INDIAMART] = "Skipped IndiaMART: market_signal_discovery mode — not lead directory"
 
         else:  # mixed
             primary = [ST.GOOGLE_PLACES, ST.TAVILY]
-            if jd_enabled:
+            if jd_enabled and jd_token_ok:
                 primary.append(ST.APIFY_JUSTDIAL)
             else:
-                skipped[ST.APIFY_JUSTDIAL] = (
-                    "APIFY_JUSTDIAL_ENABLED=false" if apify_enabled
-                    else "APIFY_ENABLED=false"
-                )
+                skipped[ST.APIFY_JUSTDIAL] = _jd_skip_reason()
             # IndiaMART only if supplier terms present
             combined = self._profile_text(business_profile)
             if im_enabled and self._matches_any(combined, _INDIAMART_SIGNAL_KEYWORDS):

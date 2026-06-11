@@ -96,6 +96,24 @@ def calculate_source_confidence(
     if not business_name:
         adjustments["missing_name"] = -20
 
+    # Phase 13: JustDial-specific additional signals
+    working_hours = lead.get("working_hours") or (
+        (lead.get("normalized_payload") or {}).get("working_hours")
+    )
+    if working_hours:
+        adjustments["has_working_hours"] = 5
+
+    review_count = lead.get("review_count") or (
+        (lead.get("normalized_payload") or {}).get("review_count")
+    )
+    if review_count:
+        adjustments["has_review_count"] = 5
+
+    # Penalty: if only business_name, no contact/address/website
+    name_only_flag = (lead.get("normalized_payload") or {}).get("name_only")
+    if name_only_flag:
+        adjustments["name_only_penalty"] = -10
+
     # ── Cross-source boosts ────────────────────────────────────────────────────
     unique_sources = set(matched_sources)
     if len(unique_sources) >= 3:
