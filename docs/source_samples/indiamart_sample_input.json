@@ -1,0 +1,6 @@
+{
+  "_note": "Expected actor input schema for thirdwatch/indiamart-supplier-scraper. NOT VALIDATED — schema unconfirmed without live APIFY_TOKEN.",
+  "query": "steel pipe manufacturer",
+  "city": "Rajkot",
+  "maxItems": 50
+}

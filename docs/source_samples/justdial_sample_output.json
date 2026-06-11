@@ -1,0 +1,18 @@
+{
+  "_note": "Expected actor output schema for tugelbay/justdial-leads-extractor. NOT VALIDATED — schema unconfirmed without live APIFY_TOKEN.",
+  "_sample_item": {
+    "name": "Sunrise Dental Clinic",
+    "category": "Dentist",
+    "address": "123 MG Road, Shivaji Nagar, Pune",
+    "city": "Pune",
+    "phone": "020-12345678",
+    "mobile": "9876543210",
+    "email": "info@sunrisedental.in",
+    "website": "https://sunrisedental.in",
+    "rating": "4.5",
+    "reviewCount": "128",
+    "verified": true,
+    "id": "jd-12345",
+    "listingUrl": "https://www.justdial.com/Pune/Sunrise-Dental-Clinic/012345678"
+  }
+}

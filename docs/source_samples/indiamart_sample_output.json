@@ -1,0 +1,26 @@
+{
+  "_note": "Expected actor output schema for thirdwatch/indiamart-supplier-scraper. NOT VALIDATED — schema unconfirmed without live APIFY_TOKEN.",
+  "_sample_item": {
+    "company": "Kumar Steel Works",
+    "supplierName": "Kumar Steel Works",
+    "productName": "MS Steel Pipe",
+    "products": ["MS Steel Pipe", "GI Pipe", "ERW Pipe"],
+    "category": "Steel & Iron Products",
+    "city": "Rajkot",
+    "address": "Plot 42, GIDC Industrial Estate, Rajkot - 360021",
+    "phone": "02816-234567",
+    "mobile": "9988776655",
+    "email": "sales@kumarsteel.com",
+    "website": "https://www.kumarsteel.com",
+    "gstNumber": "24AABFK1234A1Z5",
+    "verified": true,
+    "gstVerified": true,
+    "minOrderQuantity": "100 KG",
+    "price": "Rs 55 / KG",
+    "turnover": "Rs 1-10 Crore",
+    "employeeCount": "11-50",
+    "yearOfEstablishment": "2005",
+    "id": "im-78901",
+    "supplierUrl": "https://www.indiamart.com/kumar-steel-works/"
+  }
+}

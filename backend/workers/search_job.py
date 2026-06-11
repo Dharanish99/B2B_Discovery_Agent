@@ -23,6 +23,7 @@ import logging
 import time
 from datetime import datetime, timezone
 
+from config.settings import get_settings
 from services import search_service
 from services.ai.query_generator import generate_search_queries
 
@@ -114,16 +115,31 @@ def run_search_job(search_id: str) -> None:
         # ── Stage 2: Discover raw leads ───────────────────────────────────────
         _log("info", "[search_job] Stage started", search_id=search_id, stage="discovery", status="started")
         stage_start = time.monotonic()
-        from services.discovery import discovery_engine  # noqa: PLC0415 — local import intentional (Phase 5)
-        raw_leads_count = discovery_engine.run(
-            search_id=search_id,
-            queries=queries,
-            profile=profile,
-            target_location=target_location,
-            desired_lead_count=desired_lead_count,
-        )
+
+        _settings = get_settings()
+        if _settings.DISCOVERY_V2_ENABLED:
+            _log("info", "[search_job] Using Discovery V2 orchestrator", search_id=search_id)
+            from services.discovery.discovery_orchestrator_v2 import run_discovery_v2  # noqa: PLC0415
+            raw_leads_count = run_discovery_v2(
+                search_id=search_id,
+                business_profile=profile,
+                queries=queries,
+                target_location=target_location,
+                desired_lead_count=desired_lead_count,
+                search_mode="normal",
+            )
+        else:
+            from services.discovery import discovery_engine  # noqa: PLC0415
+            raw_leads_count = discovery_engine.run(
+                search_id=search_id,
+                queries=queries,
+                profile=profile,
+                target_location=target_location,
+                desired_lead_count=desired_lead_count,
+            )
+
         _log("info", "[search_job] Stage completed", search_id=search_id, stage="discovery",
-             status="completed", raw_leads_found=raw_leads_count,
+             status="completed", raw_leads_found=raw_leads_count, v2=_settings.DISCOVERY_V2_ENABLED,
              duration_ms=int((time.monotonic() - stage_start) * 1000))
         search_service.sync_update_search_status(
             search_id=search_id,
@@ -135,10 +151,16 @@ def run_search_job(search_id: str) -> None:
         # ── Stage 3: Website analysis + data extraction ─────────────────────
         _log("info", "[search_job] Stage started", search_id=search_id, stage="enrichment", status="started")
         stage_start = time.monotonic()
-        from services.discovery import enrichment_engine  # noqa: PLC0415
-        enriched_count = enrichment_engine.run(search_id=search_id)
+
+        if _settings.DISCOVERY_V2_ENABLED:
+            from services.enrichment.enrichment_orchestrator_v2 import run_enrichment_v2  # noqa: PLC0415
+            enriched_count = run_enrichment_v2(search_id=search_id)
+        else:
+            from services.discovery import enrichment_engine  # noqa: PLC0415
+            enriched_count = enrichment_engine.run(search_id=search_id)
+
         _log("info", "[search_job] Stage completed", search_id=search_id, stage="enrichment",
-             status="completed", leads_enriched=enriched_count,
+             status="completed", leads_enriched=enriched_count, v2=_settings.DISCOVERY_V2_ENABLED,
              duration_ms=int((time.monotonic() - stage_start) * 1000))
         search_service.sync_update_search_status(
             search_id=search_id,

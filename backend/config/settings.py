@@ -75,6 +75,31 @@ class Settings(BaseSettings):
     # Default 'low' disables the confidence filter for MVP (all levels pass).
     QUALIFICATION_MIN_CONFIDENCE: str = "low"      # low | medium | high
 
+    # ── Phase 12: Discovery & Enrichment V2 feature flags ────────────────────
+    # All flags default to False — existing pipeline runs unchanged until enabled.
+    DISCOVERY_V2_ENABLED: bool = False             # Master switch for V2 orchestrator
+
+    # Apify integration (requires APIFY_TOKEN)
+    APIFY_ENABLED: bool = False                    # Master Apify switch
+    APIFY_TOKEN: str = ""                          # Never log this value
+    APIFY_JUSTDIAL_ENABLED: bool = False           # JustDial actor
+    APIFY_INDIAMART_ENABLED: bool = False          # IndiaMART actor
+
+    # Apify actor IDs (configurable without code changes)
+    APIFY_JUSTDIAL_ACTOR_ID: str = "tugelbay/justdial-leads-extractor"
+    APIFY_INDIAMART_ACTOR_ID: str = "thirdwatch/indiamart-supplier-scraper"
+
+    # Apify runtime tuning
+    APIFY_DEFAULT_TIMEOUT_SECONDS: int = 180
+    APIFY_MAX_ITEMS_PER_SOURCE: int = 50
+    APIFY_MAX_ACTOR_RETRIES: int = 2
+
+    # Future source flags
+    DEEP_SEARCH_ENABLED: bool = False
+    DEEP_SEARCH_TOP_N: int = 20
+    FORUM_SIGNALS_ENABLED: bool = False
+    STARTUP_SOURCES_ENABLED: bool = False
+
     # ── App ───────────────────────────────────────────────────────────────────
     ENVIRONMENT: Literal["development", "staging", "production"] = "development"
     DEBUG: bool = True

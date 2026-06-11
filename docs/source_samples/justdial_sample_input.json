@@ -1,0 +1,7 @@
+{
+  "_note": "Expected actor input schema for tugelbay/justdial-leads-extractor. NOT VALIDATED — schema unconfirmed without live APIFY_TOKEN.",
+  "city": "Pune",
+  "category": "dental clinics",
+  "maxItems": 50,
+  "includeDetails": false
+}
