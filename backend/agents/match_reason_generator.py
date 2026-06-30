@@ -21,7 +21,12 @@ import asyncio
 import logging
 from typing import Optional
 
-from services.scoring.label_assigner import NOT_RELEVANT
+# Phase 25: Define NOT_RELEVANT as a local constant rather than importing it
+# from services.scoring.label_assigner. Importing from services.scoring triggers
+# services/scoring/__init__.py which imports scoring_pipeline which imports
+# this module (match_reason_generator) — causing a circular import.
+# The constant value is 'not_relevant' per label_assigner.NOT_RELEVANT.
+_NOT_RELEVANT_LABEL = "not_relevant"
 
 logger = logging.getLogger(__name__)
 
@@ -119,6 +124,81 @@ def _get_weight(factor_name: str) -> int:
     return weights.get(factor_name, 0)
 
 
+def _build_not_relevant_reason(lead: dict, factor_breakdown: dict) -> str:
+    """
+    Build a lead-specific, factor-driven explanation for Not Relevant leads.
+
+    No AI call is made. The reason is generated deterministically from the
+    factor_breakdown scores, lead category, and location. Each lead gets
+    a different reason based on which factors scored 0 and which scored positively.
+
+    Phase 25: replaces the single static fallback that was identical for all
+    Not Relevant leads.
+    """
+    fb = factor_breakdown or {}
+    location_score  = fb.get("location_match", 0)
+    industry_score  = fb.get("industry_match", 0)
+    service_score   = fb.get("service_need_match", 0)
+    contact_score   = fb.get("contact_availability", 0)
+    keyword_score   = fb.get("keyword_relevance", 0)
+
+    category    = (lead.get("category") or "").strip()
+    lead_loc    = (lead.get("location") or lead.get("address") or "").strip()
+    has_contact = contact_score > 0
+
+    # Pattern 1: Location is wrong (most definitive disqualifier)
+    if location_score == 0 and lead_loc:
+        return (
+            f"This lead ({lead_loc}) does not appear to be in your target location, "
+            "which is the primary reason it was deprioritized. "
+            "If you operate nationwide, consider adjusting your target location settings."
+        )
+
+    # Pattern 2: Location OK but both industry and service need are 0
+    if location_score > 0 and industry_score == 0 and service_score == 0:
+        cat_part = f" ({category})" if category else ""
+        return (
+            f"This lead{cat_part} is in the target area but its business category "
+            "does not closely match your target buyer industries or the services/tools "
+            "you offer. It may be outside your ideal client profile."
+        )
+
+    # Pattern 3: Industry matches but service need doesn't
+    if industry_score > 0 and service_score == 0:
+        return (
+            "This lead is in a relevant industry sector, but there is limited evidence "
+            "it needs the specific services or software you offer. "
+            "It may benefit from further research before outreach."
+        )
+
+    # Pattern 4: Service need matches but industry doesn't
+    if service_score > 0 and industry_score == 0:
+        return (
+            "This lead shows some overlap with your service area, but its business category "
+            "does not strongly align with your target industries. "
+            "Consider it a lower-priority prospect."
+        )
+
+    # Pattern 5: Low/no contact information
+    if not has_contact and location_score > 0:
+        return (
+            "This lead is in the target area and may be relevant, but contact details "
+            "(phone/email) are not available, limiting immediate outreach options. "
+            "Consider finding contact information before reaching out."
+        )
+
+    # Pattern 6: Keyword signals present but overall score too low
+    if keyword_score > 0:
+        return (
+            "This lead has partial relevance based on keyword signals, but other factors "
+            "such as industry match or service fit are insufficient for a higher score. "
+            "It may be worth monitoring but is not an immediate priority."
+        )
+
+    # Generic fallback (only if none of the above patterns apply)
+    return _FALLBACK_NOT_RELEVANT
+
+
 # ── AI caller (sync wrapper) ──────────────────────────────────────────────────
 
 def _call_ai_sync(prompt: str) -> str:
@@ -184,13 +264,13 @@ def generate_match_reason(
     Returns:
         A non-empty string. Never raises.
     """
-    # Not Relevant: skip AI call entirely
-    if label == NOT_RELEVANT:
+    # Not Relevant: skip AI call, but generate lead-specific reason from factor_breakdown
+    if label == _NOT_RELEVANT_LABEL:
         logger.debug(
             "[match_reason] Skipping AI (not_relevant): lead=%s score=%d",
             lead.get("id", "?"), score,
         )
-        return _FALLBACK_NOT_RELEVANT
+        return _build_not_relevant_reason(lead, factor_breakdown)
 
     # Build prompt and call AI
     try:

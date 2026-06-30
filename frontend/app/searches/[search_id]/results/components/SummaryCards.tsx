@@ -1,5 +1,8 @@
 "use client";
 
+import type { Lead } from "@/types/lead";
+import { getLeadSources } from "./SourceBadges";
+
 interface SummaryCardsProps {
   rawLeadsFound: number;
   qualifiedLeads: number;
@@ -7,6 +10,8 @@ interface SummaryCardsProps {
   hotLeadsCount: number;
   warmLeadsCount: number;
   lowPriorityCount: number;
+  leads?: Lead[];
+  forumSignalsCount?: number | null;
   loading?: boolean;
 }
 
@@ -47,6 +52,8 @@ export function SummaryCards({
   hotLeadsCount,
   warmLeadsCount,
   lowPriorityCount,
+  leads = [],
+  forumSignalsCount = null,
   loading = false,
 }: SummaryCardsProps) {
   if (loading) {
@@ -65,10 +72,47 @@ export function SummaryCards({
     { label: "Warm Leads", value: warmLeadsCount, note: "Useful leads that may need review." },
     { label: "Low Priority", value: lowPriorityCount, note: "Valid, but less aligned with the profile." },
   ];
+  const intelligenceCards: CardDef[] = [
+    {
+      label: "Multi-source",
+      value: leads.filter((lead) => getLeadSources(lead.sources_found, lead.source_type, lead.source_platform).length >= 2).length,
+      note: "Businesses confirmed by two or more sources.",
+    },
+    {
+      label: "High Trust",
+      value: leads.filter((lead) => (lead.source_confidence ?? 0) >= 80).length,
+      note: "Leads with strong source completeness.",
+    },
+    {
+      label: "Conflicts",
+      value: leads.filter((lead) => (lead.data_conflicts?.length ?? 0) > 0).length,
+      note: "Leads needing review before outreach.",
+    },
+    {
+      label: "Enriched",
+      value: leads.filter((lead) => lead.enrichment_status === "enriched").length,
+      note: "Leads with completed enrichment.",
+    },
+    {
+      label: "Emails Found",
+      value: leads.filter((lead) => Boolean(lead.email)).length,
+      note: "Qualified leads with an email address.",
+    },
+    {
+      label: "Forum Signals",
+      value: forumSignalsCount ?? 0,
+      note: "Market insights kept separate from leads.",
+    },
+  ];
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {cards.map((card) => <MetricCard key={card.label} {...card} />)}
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {cards.map((card) => <MetricCard key={card.label} {...card} />)}
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        {intelligenceCards.map((card) => <MetricCard key={card.label} {...card} />)}
+      </div>
     </div>
   );
 }

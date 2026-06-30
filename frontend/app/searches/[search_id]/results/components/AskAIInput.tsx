@@ -55,7 +55,7 @@ export function AskAIInput({ value, onChange, onSubmit, loading }: AskAIInputPro
           disabled={loading}
           className={`ui-input pr-20 resize-none ${isOverLimit ? "border-[#253237]" : ""} disabled:opacity-50`}
         />
-        <span className={`absolute bottom-3 right-3 text-xs font-black ${isOverLimit ? "text-[#253237]" : "text-[#253237]/42"}`}>{remaining}</span>
+        <span className={`absolute bottom-3 right-3 text-xs font-black ${isOverLimit ? "text-[#253237]" : "text-[#253237]/60"}`}>{remaining}</span>
       </div>
 
       <div className="flex justify-end">

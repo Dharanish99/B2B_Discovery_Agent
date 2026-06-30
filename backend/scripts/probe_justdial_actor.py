@@ -10,7 +10,7 @@ Usage:
 What it does:
   1. Checks APIFY_TOKEN is set. If missing, exits cleanly.
   2. Reads APIFY_JUSTDIAL_ACTOR_ID from settings.
-  3. Runs the actor with maxItems=3, city=Coimbatore, category=dental clinics.
+  3. Runs the actor with the validated category/city schema.
   4. Saves actual input to:  docs/source_samples/justdial_sample_input.json
   5. Saves raw output to:    docs/source_samples/justdial_sample_output.json
   6. Prints observed top-level keys from first item.
@@ -63,10 +63,15 @@ def main() -> None:
     # ── Build probe input ─────────────────────────────────────────────────────
     probe_input = {
         "_note": "Probe input — maxItems=3 for schema validation only",
-        "city": "Coimbatore",
-        "category": "dental clinics",
+        "category": "Digital Marketing Agencies",
+        "city": "Mumbai",
         "maxItems": 3,
         "includeDetails": False,
+        "proxyConfiguration": {
+            "useApifyProxy": True,
+            "apifyProxyGroups": ["RESIDENTIAL"],
+            "apifyProxyCountry": "IN",
+        },
     }
     print(f"\nProbe input: {json.dumps({k: v for k, v in probe_input.items() if k != '_note'}, indent=2)}")
 

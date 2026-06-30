@@ -1,6 +1,20 @@
 """
 Selenium headless Chrome fallback fetcher (DISC-005).
 
+DEPRECATED — Phase 16.
+===========================
+This module is no longer called in the default runtime path.
+The FetchStrategyRouter in services/enrichment/fetchers/ now handles
+all dynamic fetching using Playwright as the fallback.
+
+Selenium is disabled by SELENIUM_FETCHER_ENABLED=false (the default).
+This file is kept temporarily for reference and backward compatibility.
+It will be removed in a future phase once all references are confirmed clean.
+
+To re-enable Selenium (not recommended):
+  Set SELENIUM_FETCHER_ENABLED=true in .env
+  AND DYNAMIC_FETCHER_PROVIDER=selenium
+
 Activated ONLY when fetch_website_content() returns None or empty and the
 URL passes the skip-list check. Do not call for every URL — Selenium is
 expensive and slow.
@@ -8,22 +22,6 @@ expensive and slow.
 Hard timeouts enforced:
   Page load: SELENIUM_PAGE_LOAD_TIMEOUT = 15 seconds
   Script:    SELENIUM_SCRIPT_TIMEOUT    = 10 seconds
-
-Driver management
------------------
-Uses Selenium's built-in selenium-manager (available since Selenium 4.6,
-we use 4.44). selenium-manager automatically detects the installed Chrome
-version and downloads the exactly matching ChromeDriver — no manual version
-management, no file-lock contention, and no version-mismatch errors when
-Chrome silently auto-updates.
-
-The old `webdriver-manager` library is NOT used here anymore.
-
-Lock-deadlock fix
------------------
-The ChromeDriver options object is created once at module level so there is
-no per-URL overhead. Each fetch_with_selenium() call creates a NEW driver
-instance (and quits it in the finally block) to avoid browser state leaks.
 """
 
 import logging
@@ -63,15 +61,30 @@ def fetch_with_selenium(url: Optional[str]) -> Optional[str]:
     """
     Headless Chrome fallback for JS-rendered pages.
 
+    DEPRECATED (Phase 16) — Use FetchStrategyRouter instead.
+
     Returns cleaned text (max 3000 chars) or None. Never raises.
 
-    Uses Selenium Manager (built into Selenium 4.6+) to auto-download the
-    correct ChromeDriver for the installed Chrome version. No webdriver-manager
-    file locks, no version mismatch issues.
-
-    Prerequisites:
-    - Google Chrome must be installed on the worker machine.
+    This function now checks SELENIUM_FETCHER_ENABLED and returns None
+    immediately when disabled (the default). This preserves the call signature
+    for any remaining references without performing expensive Chrome startup.
     """
+    # ── Phase 16 Deprecation Guard ────────────────────────────────────────────
+    try:
+        from config.settings import get_settings
+        s = get_settings()
+        if not getattr(s, "SELENIUM_FETCHER_ENABLED", False):
+            logger.debug(
+                "[selenium_fetcher] DISABLED (SELENIUM_FETCHER_ENABLED=false). "
+                "Use FetchStrategyRouter for dynamic fetching."
+            )
+            return None
+    except Exception:
+        # If settings cannot be loaded, default to disabled for safety
+        logger.debug("[selenium_fetcher] Settings unavailable — defaulting to disabled.")
+        return None
+    # ─────────────────────────────────────────────────────────────────────────
+
     if not url or _should_skip(url):
         return None
 
@@ -131,3 +144,4 @@ def fetch_with_selenium(url: Optional[str]) -> Optional[str]:
                 driver.quit()
             except Exception as quit_exc:
                 logger.debug("[selenium_fetcher] driver.quit() failed: %s", quit_exc)
+

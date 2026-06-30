@@ -7,7 +7,7 @@ Defines response shapes for:
 """
 
 from datetime import datetime
-from typing import Optional
+from typing import Any, Optional
 
 from pydantic import BaseModel, ConfigDict
 
@@ -33,8 +33,9 @@ class LeadSummary(BaseModel):
     email: Optional[str] = None
     website: Optional[str] = None
 
-    source_url: str
+    source_url: Optional[str] = None
     source_type: Optional[str] = None
+    source_platform: Optional[str] = None
 
     fit_score: int
     label: str                           # "hot" | "warm" | "low_priority" | "not_relevant"
@@ -42,6 +43,19 @@ class LeadSummary(BaseModel):
     suggested_action: Optional[str] = None
 
     confidence_level: Optional[str] = None   # "high" | "medium" | "low" (stored as text in DB)
+    source_confidence: Optional[int] = None
+    sources_found: Optional[list[str]] = None
+    data_conflicts: Optional[list[dict[str, Any]]] = None
+    enrichment_summary: Optional[str] = None
+    enrichment_status: Optional[str] = None
+    startup_stage: Optional[str] = None
+    startup_sector: Optional[str] = None
+    startup_funding_status: Optional[str] = None
+    startup_founders: Optional[list[str]] = None
+    startup_investors: Optional[list[str]] = None
+    startup_founded_year: Optional[int] = None
+    dpiit_recognized: Optional[bool] = None
+    startup_source_confidence: Optional[int] = None
     date_found: Optional[datetime] = None
 
 
@@ -57,6 +71,10 @@ class LeadDetail(LeadSummary):
     services_offered: Optional[list[str]] = None
     social_links: Optional[dict] = None
     website_quality_score: Optional[int] = None
+    merged_from_raw_lead_ids: Optional[list[str]] = None
+    enrichment_errors: Optional[Any] = None
+    enrichment_evidence: Optional[dict[str, Any]] = None
+    startup_enrichment: Optional[dict[str, Any]] = None
 
 
 class LeadsListResponse(BaseModel):

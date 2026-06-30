@@ -17,6 +17,9 @@ def _make_settings(**kwargs):
     s.APIFY_INDIAMART_MAX_ITEMS = 5
     s.APIFY_INDIAMART_INPUT_MODE = "query_city"
     s.ENVIRONMENT               = "development"
+    # Phase 26: backup actor settings
+    s.APIFY_INDIAMART_BACKUP_ACTOR_ID = ""
+    s.APIFY_INDIAMART_USE_BACKUP_ON_ZERO_RESULTS = False
     return s
 
 
@@ -87,33 +90,39 @@ def test_does_not_support_local_service_profile():
 # ── discover() ───────────────────────────────────────────────────────────────
 
 def test_actor_failure_returns_success_false():
-    """When Apify actor fails → ProviderRunResult(success=False), no exception raised."""
+    """When Apify actor run() raises → ProviderRunResult(success=False), no exception raised."""
     from services.discovery.providers.indiamart_provider import IndiaMARTProvider
     provider  = IndiaMARTProvider()
     settings  = _make_settings()
 
     mock_client = MagicMock()
     mock_client.is_ready.return_value = True
-    mock_client.run_actor_and_get_items.side_effect = Exception("Network error")
+    # Phase 26: provider uses run_actor(), not run_actor_and_get_items
+    mock_client.run_actor.side_effect = Exception("Network error")
 
     with patch("config.settings.get_settings", return_value=settings):
-        with patch("services.discovery.providers.apify_provider.ApifyClientWrapper", return_value=mock_client):
+        with patch("services.discovery.providers.indiamart_provider.ApifyClientWrapper", return_value=mock_client):
             result = provider.discover("s1", {"target_industries": ["packaging"]}, {})
     assert result.success is False
     assert len(result.errors) > 0
 
 
 def test_empty_dataset_returns_success_true_zero_leads():
-    """Empty dataset → success=True, raw_count=0."""
+    """Empty dataset → success=True, raw_count=0.
+    Phase 26: provider calls run_actor() + fetch_dataset_items() separately.
+    """
     from services.discovery.providers.indiamart_provider import IndiaMARTProvider
     provider = IndiaMARTProvider()
     settings = _make_settings()
+
+    fake_run = {"defaultDatasetId": "dataset-empty", "status": "SUCCEEDED", "id": "run-empty"}
 
     with patch("config.settings.get_settings", return_value=settings):
         with patch("services.discovery.providers.indiamart_provider.ApifyClientWrapper") as MockClient:
             instance = MockClient.return_value
             instance.is_ready.return_value = True
-            instance.run_actor_and_get_items.return_value = []
+            instance.run_actor.return_value = fake_run
+            instance.fetch_dataset_items.return_value = []
             result = provider.discover("s1", {"target_industries": ["packaging"]}, {})
     assert result.success is True
     assert result.raw_count == 0
@@ -121,7 +130,9 @@ def test_empty_dataset_returns_success_true_zero_leads():
 
 
 def test_valid_items_return_normalized_leads():
-    """Valid actor output → normalized leads returned."""
+    """Valid actor output → normalized leads returned.
+    Phase 26: provider calls run_actor() + fetch_dataset_items() separately.
+    """
     from services.discovery.providers.indiamart_provider import IndiaMARTProvider
     provider = IndiaMARTProvider()
     settings = _make_settings()
@@ -131,11 +142,15 @@ def test_valid_items_return_normalized_leads():
         {"company": "XYZ Ltd",  "productName": "Corrugated Box", "city": "Mumbai"},
     ]
 
+    # Phase 26: provider uses run_actor() + fetch_dataset_items() separately
+    fake_run = {"defaultDatasetId": "dataset-123", "status": "SUCCEEDED", "id": "run-1"}
+
     with patch("config.settings.get_settings", return_value=settings):
         with patch("services.discovery.providers.indiamart_provider.ApifyClientWrapper") as MockClient:
             instance = MockClient.return_value
             instance.is_ready.return_value = True
-            instance.run_actor_and_get_items.return_value = mock_items
+            instance.run_actor.return_value = fake_run
+            instance.fetch_dataset_items.return_value = mock_items
             with patch.object(provider, "_save_sample"):
                 result = provider.discover("s1", {"target_industries": ["packaging"]}, {})
     assert result.success is True
@@ -145,7 +160,9 @@ def test_valid_items_return_normalized_leads():
 
 
 def test_malformed_rows_skipped_valid_rows_returned():
-    """Malformed items (no name) are skipped; valid items are returned."""
+    """Malformed items (no name) are skipped; valid items are returned.
+    Phase 26: provider calls run_actor() + fetch_dataset_items() separately.
+    """
     from services.discovery.providers.indiamart_provider import IndiaMARTProvider
     provider = IndiaMARTProvider()
     settings = _make_settings()
@@ -155,11 +172,14 @@ def test_malformed_rows_skipped_valid_rows_returned():
         {"company": "Valid Co", "city": "Delhi"},
     ]
 
+    fake_run = {"defaultDatasetId": "dataset-456", "status": "SUCCEEDED", "id": "run-2"}
+
     with patch("config.settings.get_settings", return_value=settings):
         with patch("services.discovery.providers.indiamart_provider.ApifyClientWrapper") as MockClient:
             instance = MockClient.return_value
             instance.is_ready.return_value = True
-            instance.run_actor_and_get_items.return_value = mock_items
+            instance.run_actor.return_value = fake_run
+            instance.fetch_dataset_items.return_value = mock_items
             with patch.object(provider, "_save_sample"):
                 result = provider.discover("s1", {"target_industries": ["packaging"]}, {})
     assert result.success is True

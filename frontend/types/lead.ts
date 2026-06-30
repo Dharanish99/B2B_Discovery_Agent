@@ -1,8 +1,8 @@
 /**
- * TypeScript interfaces for lead result data (Phase 9).
+ * TypeScript interfaces for lead result data.
  *
- * Mirrors the Pydantic schemas in backend/schemas/lead_schemas.py.
- * Optional fields may be null (never undefined) — the backend always emits the key.
+ * V2 intelligence fields are optional so older searches and older API responses
+ * render safely.
  */
 
 /** Raw label values stored in the database. */
@@ -18,6 +18,7 @@ export const LABEL_DISPLAY: Record<LeadLabel, string> = {
 
 export interface Lead {
   id: string;
+  search_id?: string | null;
   rank: number;
 
   business_name: string;
@@ -28,8 +29,9 @@ export interface Lead {
   email: string | null;
   website: string | null;
 
-  source_url: string;
+  source_url: string | null;
   source_type: string | null;
+  source_platform?: string | null;
 
   fit_score: number;
   label: LeadLabel;
@@ -37,6 +39,23 @@ export interface Lead {
   suggested_action: string | null;
 
   confidence_level: string | null;  // "high" | "medium" | "low"
+  source_confidence?: number | null;
+  sources_found?: string[] | null;
+  merged_from_raw_lead_ids?: string[] | null;
+  data_conflicts?: DataConflict[] | null;
+  enrichment_summary?: string | null;
+  enrichment_status?: string | null;
+  enrichment_errors?: unknown[] | Record<string, unknown> | string | null;
+  enrichment_evidence?: EnrichmentEvidence | Record<string, unknown> | null;
+  startup_enrichment?: StartupEnrichment | Record<string, unknown> | null;
+  startup_source_confidence?: number | null;
+  startup_stage?: string | null;
+  startup_sector?: string | null;
+  startup_funding_status?: string | null;
+  startup_founders?: string[] | null;
+  startup_investors?: string[] | null;
+  startup_founded_year?: number | null;
+  dpiit_recognized?: boolean | null;
   date_found: string | null;
 
   // Detail-only fields (present in LeadDetail, null in LeadSummary)
@@ -46,6 +65,37 @@ export interface Lead {
   services_offered?: string[] | null;
   social_links?: Record<string, string> | null;
   website_quality_score?: number | null;
+}
+
+export interface DataConflict {
+  type?: string | null;
+  severity?: "high" | "medium" | "low" | string | null;
+  field?: string | null;
+  values?: unknown[] | Record<string, unknown> | string | null;
+  message?: string | null;
+}
+
+export interface EnrichmentEvidence {
+  website_fetch?: Record<string, unknown> | null;
+  website?: Record<string, unknown> | null;
+  contact_extraction?: Record<string, unknown> | null;
+  directory_evidence?: Record<string, unknown> | null;
+  directory?: Record<string, unknown> | null;
+  cross_source_validation?: Record<string, unknown> | null;
+  [key: string]: unknown;
+}
+
+export interface StartupEnrichment {
+  sector?: string | null;
+  stage?: string | null;
+  funding_status?: string | null;
+  founders?: string[] | null;
+  investors?: string[] | null;
+  founded_year?: number | null;
+  dpiit_recognized?: boolean | null;
+  profile_url?: string | null;
+  website?: string | null;
+  [key: string]: unknown;
 }
 
 export interface LeadsListResponse {
@@ -67,4 +117,23 @@ export interface SearchSummary {
   warm_leads_count: number;
   failure_reason: string | null;
   completed_at: string | null;
+  forum_signals_count?: number | null;
+  forum_market_summary?: string | null;
+  forum_keywords?: string[] | null;
+  forum_pain_points?: string[] | null;
+}
+
+export interface ForumSummary {
+  search_id: string;
+  forum_signals_count: number;
+  forum_market_summary: string | null;
+  forum_keywords: string[];
+  forum_pain_points: string[];
+  high_intent_examples: Array<{
+    platform?: string | null;
+    buying_intent_score?: number | null;
+    excerpt?: string | null;
+    pain_point?: string | null;
+  }>;
+  suggested_search_queries: string[];
 }

@@ -74,10 +74,17 @@ class TestNotRelevantFastPath:
     """Not Relevant leads must NOT trigger any AI call."""
 
     def test_not_relevant_returns_static_fallback(self):
+        """
+        Phase 25: Not Relevant leads now return factor-specific reasons, not always
+        the static fallback. This test verifies the result is non-empty and is a string.
+        The specific fallback content is tested in test_phase25_match_reason.py.
+        """
         reason = generate_match_reason(
             _make_lead(), _make_profile(), _make_breakdown(), score=30, label=NOT_RELEVANT
         )
-        assert reason == _FALLBACK_NOT_RELEVANT
+        # Must return a non-empty string (factor-based or generic fallback)
+        assert isinstance(reason, str)
+        assert len(reason) > 20
 
     def test_not_relevant_does_not_call_ai(self):
         with patch("agents.match_reason_generator._call_ai_sync") as mock_ai:

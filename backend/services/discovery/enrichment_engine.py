@@ -30,15 +30,17 @@ from services.ai.enrichment_extractor import extract_enriched_fields
 
 logger = logging.getLogger(__name__)
 
-_PER_LEAD_TIMEOUT = 30  # seconds — per-lead budget across all fetches + AI call
+_PER_LEAD_TIMEOUT = 90  # seconds — per-lead budget across all fetches + AI call
 
 
-def run(search_id: str) -> int:
+def run(search_id: str, search_mode: str = "normal") -> int:
     """
     Full enrichment pass for one search.
 
     Args:
-        search_id: UUID of the search record.
+        search_id:   UUID of the search record.
+        search_mode: "normal", "deep", or "full_pipeline_test" — controls cap.
+                     Phase 25: each mode uses a separate cap from settings.
 
     Returns:
         Count of successfully enriched leads.
@@ -46,17 +48,38 @@ def run(search_id: str) -> int:
     Never raises — all errors are caught per-lead and marked 'failed'.
     """
     settings = get_settings()
+    trace = None
+    try:
+        from services.observability.search_trace_service import get_search_trace_service
+        trace = get_search_trace_service()
+    except Exception:
+        trace = None
+
+    # Phase 25: use per-mode enrichment cap
+    if search_mode == "full_pipeline_test":
+        enrichment_cap = getattr(settings, "ENRICHMENT_MAX_LEADS_FULL_TEST", settings.ENRICHMENT_MAX_LEADS)
+    elif search_mode == "deep":
+        enrichment_cap = getattr(settings, "ENRICHMENT_MAX_LEADS_DEEP", settings.ENRICHMENT_MAX_LEADS)
+    else:  # normal
+        enrichment_cap = getattr(settings, "ENRICHMENT_MAX_LEADS_NORMAL", settings.ENRICHMENT_MAX_LEADS)
+
     leads = enrichment_storage.fetch_leads_for_enrichment(
         search_id,
-        max_leads=settings.ENRICHMENT_MAX_LEADS,
+        max_leads=enrichment_cap,
     )
 
     logger.info(
-        "[enrichment] Starting enrichment pass: %d leads, search_id=%s",
-        len(leads), search_id,
+        "[enrichment] Starting enrichment pass: %d leads (cap=%d mode=%s) search_id=%s",
+        len(leads), enrichment_cap, search_mode, search_id,
     )
 
     enriched_count = 0
+    skipped_no_url = 0
+    failed_count = 0
+    websites_attempted = 0
+    website_successes = 0
+    emails_found = 0
+    phones_found = 0
 
     for lead in leads:
         raw_lead_id = str(lead["id"])
@@ -66,13 +89,17 @@ def run(search_id: str) -> int:
         if not url or not url.startswith("http"):
             logger.debug("[enrichment] Skipping lead %s — no URL", raw_lead_id)
             enrichment_storage.mark_lead_skipped(raw_lead_id)
+            skipped_no_url += 1
             continue
 
         lead_start = time.monotonic()
 
         try:
             # ── Multi-page website fetch ───────────────────────────────────────
+            websites_attempted += 1
             multi_result = multi_page_fetcher.fetch_multi_page_content(url, settings)
+            if multi_result.combined_text:
+                website_successes += 1
 
             elapsed = time.monotonic() - lead_start
             if elapsed > _PER_LEAD_TIMEOUT:
@@ -86,6 +113,10 @@ def run(search_id: str) -> int:
                 raw_html=multi_result.raw_html,
                 multi_page_result=multi_result,
             )
+            if quality_signal.has_email_visible:
+                emails_found += 1
+            if quality_signal.has_phone_visible:
+                phones_found += 1
 
             # ── Deep AI extraction ─────────────────────────────────────────────
             ai_fields: EnrichedLeadFields = EnrichedLeadFields()   # safe default
@@ -136,6 +167,7 @@ def run(search_id: str) -> int:
                 "[enrichment] Lead %s failed: %s", raw_lead_id, exc, exc_info=False
             )
             enrichment_storage.mark_lead_failed(raw_lead_id, str(exc)[:300])
+            failed_count += 1
 
         time.sleep(settings.ENRICHMENT_REQUEST_DELAY_SECONDS)
 
@@ -143,4 +175,26 @@ def run(search_id: str) -> int:
         "[enrichment] Pass complete: enriched=%d/%d, search_id=%s",
         enriched_count, len(leads), search_id,
     )
+    if trace:
+        trace.record_counts(
+            search_id,
+            "website_enrichment",
+            "Website enrichment completed.",
+            counts={
+                "leads_considered": len(leads),
+                "leads_enriched": enriched_count,
+                "leads_skipped_no_url": skipped_no_url,
+                "leads_skipped_due_to_cap": 0,  # leads fetched = already capped
+                "failed": failed_count,
+                "websites_attempted": websites_attempted,
+                "website_successes": website_successes,
+                "emails_found": emails_found,
+                "phones_found": phones_found,
+            },
+            metadata={
+                "enrichment_cap": enrichment_cap,
+                "search_mode": search_mode,
+                "playwright_enabled": getattr(settings, "PLAYWRIGHT_FETCHER_ENABLED", False),
+            },
+        )
     return enriched_count

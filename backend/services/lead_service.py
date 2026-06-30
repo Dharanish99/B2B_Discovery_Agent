@@ -33,6 +33,12 @@ def _normalise_lead(lead: dict) -> dict:
         "confidence_level", "date_found", "description",
         "duplicate_group_id", "factor_breakdown",
         "services_offered", "social_links", "website_quality_score",
+        "source_platform", "source_confidence", "sources_found",
+        "merged_from_raw_lead_ids", "data_conflicts", "enrichment_summary",
+        "enrichment_status", "enrichment_errors", "enrichment_evidence",
+        "startup_enrichment", "startup_source_confidence", "startup_stage",
+        "startup_sector", "startup_funding_status", "startup_founders",
+        "startup_investors", "startup_founded_year", "dpiit_recognized",
     ]
     for field in optional_fields:
         if field not in lead:
@@ -46,6 +52,31 @@ def _normalise_lead(lead: dict) -> dict:
             lead["factor_breakdown"] = json.loads(fb)
         except Exception:
             lead["factor_breakdown"] = None
+
+    for field in [
+        "sources_found", "merged_from_raw_lead_ids", "data_conflicts",
+        "startup_founders", "startup_investors",
+    ]:
+        value = lead.get(field)
+        if value is None:
+            lead[field] = []
+        elif not isinstance(value, list):
+            try:
+                import json
+                parsed = json.loads(value) if isinstance(value, str) else value
+                lead[field] = parsed if isinstance(parsed, list) else []
+            except Exception:
+                lead[field] = []
+
+    for field in ["enrichment_evidence", "startup_enrichment"]:
+        value = lead.get(field)
+        if value is not None and not isinstance(value, dict):
+            try:
+                import json
+                parsed = json.loads(value) if isinstance(value, str) else value
+                lead[field] = parsed if isinstance(parsed, dict) else None
+            except Exception:
+                lead[field] = None
 
     return lead
 

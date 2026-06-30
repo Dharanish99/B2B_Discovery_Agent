@@ -9,21 +9,21 @@ Extends Phase 5's single-page fetch to crawl up to 3 pages per business:
 Returns a MultiPageResult with combined text (max 5000 chars), social links
 discovered from HTML, and the raw homepage HTML for the quality analyser.
 
-Performance note
-----------------
-NO Selenium is used during enrichment. Selenium is for the discovery phase
-where we need to handle JS-heavy listing pages. During enrichment we already
-have the website URL — if it can't be fetched with a plain HTTP request it is
-either down, auth-walled, or too heavy to be useful. Skipping it is the right
-call and avoids 15-17 seconds of Chrome startup + page load per lead.
+Phase 16 update
+---------------
+The FetchStrategyRouter is now used for homepage and secondary page fetching.
+StaticFetcher is still the primary path (same behaviour as before).
+If PLAYWRIGHT_FETCHER_ENABLED=true, Playwright is used as a fallback when
+the static result is too short or JS-shell-like.
 
-The homepage HTML is fetched ONCE and reused for both text extraction and the
-quality analyser, eliminating the second duplicate HTTP request.
+The router instance is created once per call to fetch_multi_page_content()
+so that the per-search circuit breaker state is shared across all pages for
+that lead.
 
 Rules:
   - Same-domain links only — never follows off-domain hrefs (AC-7)
   - Max 3 pages total — never follows arbitrary link chains
-  - No Selenium in enrichment — plain requests only
+  - No Selenium in enrichment — plain requests (or Playwright fallback) only
   - All exceptions caught — partial results always returned, never raises
 """
 
@@ -38,10 +38,11 @@ from bs4 import BeautifulSoup
 from schemas.enrichment_schemas import MultiPageResult, SocialLinks
 from services.discovery.website_fetcher import _should_skip, _MAX_TEXT_CHARS
 
+
 logger = logging.getLogger(__name__)
 
-_PRIMARY_TIMEOUT   = 8    # seconds — homepage fetch
-_SECONDARY_TIMEOUT = 4    # seconds — contact/about pages (reduced from 6)
+_PRIMARY_TIMEOUT   = 6    # seconds — homepage fetch
+_SECONDARY_TIMEOUT = 3    # seconds — contact/about pages
 _COMBINED_TEXT_CAP = 5000 # characters — total across all pages
 _PAGE_SEPARATOR    = "\n---\n"
 _USER_AGENT = "Mozilla/5.0 (compatible; LeadScopeBot/1.0; +https://leadscope.ai/bot)"
@@ -173,9 +174,11 @@ def fetch_multi_page_content(root_url: str, settings=None) -> MultiPageResult:
     Returns MultiPageResult with combined text (max 5000 chars), social links,
     and raw homepage HTML. Never raises — partial results always returned.
 
-    NO Selenium is used — plain HTTP requests only. If the homepage cannot
-    be fetched with requests, the lead is returned with no content and the
-    enrichment engine marks it accordingly.
+    Phase 16: FetchStrategyRouter is used for homepage and secondary pages.
+    If PLAYWRIGHT_FETCHER_ENABLED=true, Playwright is used as a fallback when
+    static content is too short or JS-shell-like.
+    When PLAYWRIGHT_FETCHER_ENABLED=false (default), behaviour is identical
+    to the original plain-requests implementation.
     """
     result = MultiPageResult(root_url=root_url)
 
@@ -183,28 +186,62 @@ def fetch_multi_page_content(root_url: str, settings=None) -> MultiPageResult:
         logger.debug("[multi_page] URL blocked/invalid, skipping: %s", root_url)
         return result
 
+    # ── Phase 16: Create per-lead FetchStrategyRouter (shares circuit breaker) ─
+    try:
+        from services.enrichment.fetchers.fetch_strategy_router import FetchStrategyRouter
+        fetch_router = FetchStrategyRouter(settings)
+    except Exception as exc:
+        logger.debug("[multi_page] FetchStrategyRouter unavailable, using raw requests: %s", exc)
+        fetch_router = None
+
     # ── Step 1: Fetch homepage once — reuse for text + HTML + quality ─────────
     homepage_html: Optional[str] = None
     homepage_text: Optional[str] = None
 
-    try:
-        resp = requests.get(
-            root_url,
-            headers={"User-Agent": _USER_AGENT},
-            timeout=_PRIMARY_TIMEOUT,
-            allow_redirects=True,
-        )
-        ct = resp.headers.get("Content-Type", "")
-        if resp.status_code == 200 and "text/html" in ct:
-            homepage_html = resp.text
-            homepage_text = _extract_text_from_html(homepage_html)
-            result.raw_html = homepage_html
-    except requests.exceptions.Timeout:
-        logger.debug("[multi_page] Homepage timeout for %s", root_url)
-    except requests.exceptions.SSLError:
-        logger.debug("[multi_page] SSL error for %s", root_url)
-    except Exception as exc:
-        logger.debug("[multi_page] Homepage fetch error for %s: %s", root_url, exc)
+    if fetch_router is not None:
+        try:
+            hp_result = fetch_router.fetch(root_url, purpose="homepage")
+            if hp_result.success and hp_result.text:
+                homepage_text = hp_result.text
+                homepage_html = hp_result.html   # may be None if snapshot disabled
+                if homepage_html is None:
+                    # Re-fetch HTML with raw requests for quality analyser
+                    # (FetchStrategyRouter stores html only if snapshot enabled)
+                    try:
+                        resp = requests.get(
+                            root_url,
+                            headers={"User-Agent": _USER_AGENT},
+                            timeout=_PRIMARY_TIMEOUT,
+                            allow_redirects=True,
+                        )
+                        ct = resp.headers.get("Content-Type", "")
+                        if resp.status_code == 200 and "text/html" in ct:
+                            homepage_html = resp.text
+                    except Exception:
+                        pass
+                result.raw_html = homepage_html
+        except Exception as exc:
+            logger.debug("[multi_page] Router homepage fetch error for %s: %s", root_url, exc)
+    else:
+        # Fallback: plain requests (identical to original behavior)
+        try:
+            resp = requests.get(
+                root_url,
+                headers={"User-Agent": _USER_AGENT},
+                timeout=_PRIMARY_TIMEOUT,
+                allow_redirects=True,
+            )
+            ct = resp.headers.get("Content-Type", "")
+            if resp.status_code == 200 and "text/html" in ct:
+                homepage_html = resp.text
+                homepage_text = _extract_text_from_html(homepage_html)
+                result.raw_html = homepage_html
+        except requests.exceptions.Timeout:
+            logger.debug("[multi_page] Homepage timeout for %s", root_url)
+        except requests.exceptions.SSLError:
+            logger.debug("[multi_page] SSL error for %s", root_url)
+        except Exception as exc:
+            logger.debug("[multi_page] Homepage fetch error for %s: %s", root_url, exc)
 
     if not homepage_text:
         logger.debug("[multi_page] Homepage fetch failed entirely for %s", root_url)
@@ -238,16 +275,30 @@ def fetch_multi_page_content(root_url: str, settings=None) -> MultiPageResult:
     if soup:
         result.social_links = _extract_social_links(soup)
 
-    # ── Step 4: Fetch secondary pages (requests only, 4s timeout) ─────────────
+    # ── Step 4: Fetch secondary pages ─────────────────────────────────────────
     contact_text: Optional[str] = None
     about_text:   Optional[str] = None
 
     if contact_url:
-        contact_text = _fetch_secondary_page(contact_url)
+        if fetch_router is not None:
+            try:
+                cr = fetch_router.fetch(contact_url, purpose="contact")
+                contact_text = cr.text if cr.success and cr.text else None
+            except Exception:
+                contact_text = _fetch_secondary_page(contact_url)
+        else:
+            contact_text = _fetch_secondary_page(contact_url)
         result.contact_page_found = contact_text is not None
 
     if about_url:
-        about_text = _fetch_secondary_page(about_url)
+        if fetch_router is not None:
+            try:
+                ar = fetch_router.fetch(about_url, purpose="about")
+                about_text = ar.text if ar.success and ar.text else None
+            except Exception:
+                about_text = _fetch_secondary_page(about_url)
+        else:
+            about_text = _fetch_secondary_page(about_url)
         result.about_page_found = about_text is not None
 
     # ── Step 5: Combine and cap ────────────────────────────────────────────────

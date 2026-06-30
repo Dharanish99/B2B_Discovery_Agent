@@ -82,9 +82,14 @@ def get_leads_for_search(
     # ── Select fields for the summary list ───────────────────────────────────
     fields = (
         "id, search_id, business_name, category, location, address, "
-        "phone, email, website, source_url, source_type, "
+        "phone, email, website, source_url, source_type, source_platform, "
         "fit_score, label, match_reason, suggested_action, "
-        "confidence_level, date_found"
+        "confidence_level, source_confidence, sources_found, data_conflicts, "
+        "enrichment_summary, enrichment_status, "
+        "startup_stage, startup_sector, "
+        "startup_funding_status, startup_founders, startup_investors, "
+        "startup_founded_year, dpiit_recognized, startup_source_confidence, "
+        "date_found"
     )
 
     # ── Count query (total before pagination) ─────────────────────────────────

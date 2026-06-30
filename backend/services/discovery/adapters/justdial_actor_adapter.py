@@ -7,11 +7,11 @@ Primary actor: tugelbay/justdial-leads-extractor  (APIFY_JUSTDIAL_ACTOR_ID)
 Backup actors: thirdwatch/justdial-business-scraper
                codingfrontend/justdial-business-lead-extractor
 
-Input/output schema status: NOT validated with live token.
+Input/output schema status: validated with live token.
 See docs/source_samples/justdial_sample_input.json.
 
 Phase 13 additions over Phase 12:
-  - 3 configurable input modes: category_city / search_queries / start_urls
+  - Validated actor input schema: category / city / maxItems / includeDetails / proxyConfiguration
   - Multi-keyword query generation from full profile
   - Extended field variant lists (storeName, listingName, subCategory, etc.)
   - List phone/email handling — extract first + preserve full list
@@ -86,10 +86,18 @@ class JustDialActorAdapter(ApifyActorAdapter):
         """
         Build JustDial actor input from the business profile.
 
-        Reads APIFY_JUSTDIAL_INPUT_MODE to determine the input structure:
-          - category_city    → {category, city, maxItems, includeDetails}
-          - search_queries   → {searchQueries: [...], maxItems, includeDetails}
-          - start_urls       → {startUrls: [{url: ...}], maxItems}
+        Validated live actor input schema:
+          {
+            "category": "...",
+            "city": "...",
+            "maxItems": 25,
+            "includeDetails": false,
+            "proxyConfiguration": {
+              "useApifyProxy": true,
+              "apifyProxyGroups": ["RESIDENTIAL"],
+              "apifyProxyCountry": "IN"
+            }
+          }
 
         Multi-keyword: builds query candidates from the full profile,
         not just the first keyword.
@@ -97,11 +105,11 @@ class JustDialActorAdapter(ApifyActorAdapter):
         try:
             from config.settings import get_settings
             s = get_settings()
-            max_items    = s.APIFY_JUSTDIAL_MAX_ITEMS
-            detail_mode  = s.APIFY_JUSTDIAL_DETAIL_MODE
-            input_mode   = (s.APIFY_JUSTDIAL_INPUT_MODE or "category_city").lower().strip()
+            max_items    = getattr(s, "APIFY_JUSTDIAL_MAX_ITEMS", 25)
+            detail_mode  = getattr(s, "APIFY_JUSTDIAL_DETAIL_MODE", False)
+            input_mode   = "validated_category_city"
         except Exception:
-            max_items, detail_mode, input_mode = 50, False, "category_city"
+            max_items, detail_mode, input_mode = 25, False, "validated_category_city"
 
         search_mode = query_plan.get("search_mode", "normal")
         location = (
@@ -123,38 +131,16 @@ class JustDialActorAdapter(ApifyActorAdapter):
             input_mode, location, candidates[:3],
         )
 
-        if input_mode == "search_queries":
-            queries = [
-                f"{c} in {location}" if location else c
-                for c in candidates[:5]
-            ]
-            return {
-                "searchQueries": queries,
-                "maxItems": max_items,
-                "includeDetails": include_details,
-            }
-
-        if input_mode == "start_urls":
-            if not location:
-                # Fall back to category_city if no location
-                logger.warning("[JustDial] start_urls mode requires location — falling back to category_city")
-                input_mode = "category_city"
-            else:
-                urls = [
-                    {"url": _build_justdial_url(c, location)}
-                    for c in candidates[:3]
-                ]
-                return {
-                    "startUrls": urls,
-                    "maxItems": max_items,
-                }
-
-        # Default: category_city
         return {
-            "city": location,
             "category": candidates[0] if candidates else "",
+            "city": location,
             "maxItems": max_items,
             "includeDetails": include_details,
+            "proxyConfiguration": {
+                "useApifyProxy": True,
+                "apifyProxyGroups": ["RESIDENTIAL"],
+                "apifyProxyCountry": "IN",
+            },
         }
 
     def _build_query_candidates(self, business_profile: dict) -> list[str]:

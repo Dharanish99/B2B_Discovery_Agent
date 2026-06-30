@@ -56,6 +56,11 @@ def _make_search_row(search_id=None, status="queued"):
         "queried_at": None,
         "completed_at": None,
         "generated_queries": None,
+        "search_mode": "normal",
+        "detected_search_type": None,
+        "selected_sources": [],
+        "skipped_sources": {},
+        "source_router_decision": None,
         "created_at": "2026-06-03T05:00:00+00:00",
         "updated_at": "2026-06-03T05:00:00+00:00",
     }
@@ -92,6 +97,52 @@ class TestCreateSearch:
         data = resp.json()
         assert "search_id" in data
         assert data["status"] == "queued"
+        assert data["search_mode"] == "normal"
+
+    def test_create_search_accepts_deep_mode(self, client):
+        """Valid deep mode request is accepted and passed to service."""
+        from main import app
+        from middleware.auth import get_current_user
+
+        app.dependency_overrides[get_current_user] = _auth_override()
+
+        mock_row = _make_search_row()
+        mock_row["search_mode"] = "deep"
+
+        with (
+            patch("routes.searches.search_service") as mock_svc,
+            patch("routes.searches._get_queue") as mock_queue,
+        ):
+            mock_svc.create_search.return_value = mock_row
+            mock_queue.return_value = MagicMock()
+
+            resp = client.post(
+                "/api/v1/searches/",
+                json={"business_profile_id": str(TEST_PROFILE_ID), "search_mode": "deep"},
+            )
+
+        app.dependency_overrides.clear()
+
+        assert resp.status_code == 201
+        assert resp.json()["search_mode"] == "deep"
+        assert mock_svc.create_search.call_args.kwargs["search_mode"] == "deep"
+
+    def test_create_search_invalid_search_mode_returns_422(self, client):
+        """Invalid search_mode is rejected by request validation."""
+        from main import app
+        from middleware.auth import get_current_user
+
+        app.dependency_overrides[get_current_user] = _auth_override()
+
+        with patch("routes.searches._get_queue") as mock_queue:
+            mock_queue.return_value = MagicMock()
+            resp = client.post(
+                "/api/v1/searches/",
+                json={"business_profile_id": str(TEST_PROFILE_ID), "search_mode": "everything"},
+            )
+
+        app.dependency_overrides.clear()
+        assert resp.status_code == 422
 
     def test_create_search_wrong_profile_owner_returns_403(self, client):
         """Profile belongs to another user → 403."""
@@ -169,6 +220,7 @@ class TestSearchStatus:
         assert "raw_leads_found" in data
         assert "qualified_leads" in data
         assert "search_id" in data
+        assert data["search_mode"] == "normal"
 
     def test_status_other_user_search_returns_404(self, client):
         """Search owned by another user → 404 (data isolation)."""

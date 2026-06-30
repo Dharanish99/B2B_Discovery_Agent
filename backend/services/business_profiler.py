@@ -26,27 +26,131 @@ Do not invent details not present in the input. Keep all values concise and fact
 
 def _build_profiler_prompt(profile: BusinessProfileCreate) -> str:
     excluded = ", ".join(profile.excluded_keywords or []) or "none"
+    services_str        = ", ".join(profile.services)
+    client_types_str    = ", ".join(profile.target_client_types)
+    target_industries_str = ", ".join(profile.target_industries)
+    location            = profile.target_location or "India"
+
     return f"""Convert this business information into a structured lead discovery profile.
 
 Business Name: {profile.business_name}
 Business Description: {profile.business_description}
-Services / Products: {", ".join(profile.services)}
-Ideal Client Types: {", ".join(profile.target_client_types)}
-Target Industries: {", ".join(profile.target_industries)}
-Target Location: {profile.target_location}
+Services / Products: {services_str}
+Ideal Client Types: {client_types_str}
+Target Industries: {target_industries_str}
+Target Location: {location}
 Excluded Keywords: {excluded}
+
+IMPORTANT RULES for suggested_keywords:
+- Each keyword MUST describe a TYPE OF BUSINESS to find as a potential buyer/client.
+- Do NOT use your own service/product names as keywords (e.g. NOT 'CAD software', NOT 'clinic CRM').
+- Keywords must be search phrases a salesperson would type to find potential customers.
+- Include the target location city ("{location.split(',')[0].strip()}") in each keyword phrase.
+- Use the Ideal Client Types as the primary source of keyword ideas.
+- Format: "[buyer company type] [city]"  e.g. "CNC machining companies Coimbatore"
+
+Good keyword examples for context:
+- If target clients are dental clinics → 'dental clinics {location.split(',')[0].strip()}'
+- If target clients are CNC machining companies → 'CNC machining companies {location.split(',')[0].strip()}'
+- If target clients are packaging manufacturers → 'packaging manufacturers {location.split(',')[0].strip()}'
+
+Bad keywords to avoid:
+- Your own service names (e.g. 'CAD software', 'manufacturing software', 'clinic management app')
+- Competitor/vendor terms
+- Generic industry jargon without buyer type
+- Training, course, job, institute, recruitment terms
 
 Return ONLY this exact JSON structure with no extra text:
 {{
-  "business_type": "short label for this type of business (e.g. 'Accounting Firm', 'IT Services')",
+  "business_type": "short label for this type of business (e.g. 'CAD Software Provider', 'Clinic CRM SaaS')",
   "services_offered": ["service1", "service2"],
-  "target_customer_types": ["type1", "type2"],
+  "target_customer_types": ["buyer company type 1", "buyer company type 2"],
   "target_industries": ["industry1", "industry2"],
-  "target_location": "primary city or district name",
-  "suggested_keywords": ["keyword1", "keyword2", "keyword3", "keyword4", "keyword5"],
+  "target_location": "primary city name only",
+  "suggested_keywords": ["buyer type + city phrase 1", "buyer type + city phrase 2", "buyer type + city phrase 3", "buyer type + city phrase 4", "buyer type + city phrase 5"],
   "excluded_keywords": ["excluded1", "excluded2"],
-  "ideal_client_summary": "2-3 sentences describing the ideal client for this business"
+  "ideal_client_summary": "2-3 sentences describing the ideal client company, NOT your services"
 }}"""
+
+
+# ── Keyword quality validator (Phase 25) ─────────────────────────────────────
+
+# Terms that indicate a keyword is describing the seller, not the buyer.
+# If a keyword ONLY matches seller terms and NOT a buyer-company phrase, reject it.
+_SELLER_ONLY_PATTERNS = frozenset([
+    # Generic software/product self-referential terms
+    "cad software", "cam software", "erp software", "crm software",
+    "clinic crm", "clinic software", "hospital software",
+    "manufacturing software", "design software", "automation software",
+    "accounting software", "billing software", "inventory software",
+    "digital marketing", "seo services", "web development", "app development",
+    "mobile app", "web app", "saas", "software company", "software vendor",
+    "software provider", "software solution", "it solution",
+    # Pure brand/product terms without buyer context
+    "cad cam", "mold design software", "2d drafting software", "3d modeling software",
+])
+
+
+def _is_seller_keyword(keyword: str) -> bool:
+    """Return True if the keyword describes the seller's product, not the buyer."""
+    kw = keyword.strip().lower()
+    return kw in _SELLER_ONLY_PATTERNS
+
+
+def _validate_and_correct_keywords(
+    keywords: list[str],
+    target_client_types: list[str],
+    target_location: str,
+) -> list[str]:
+    """
+    Post-process AI-generated suggested_keywords to improve buyer-targeting quality.
+
+    Phase 25: Fixes the hallucination pattern where the AI generates seller-identity
+    keywords (e.g. 'CAD software', 'manufacturing software') instead of buyer-company
+    search queries (e.g. 'CNC machining companies Coimbatore').
+
+    Rules:
+    1. Reject keywords that exactly match seller-only patterns.
+    2. If a keyword does NOT contain the target city, append the primary city.
+    3. If too many keywords are rejected, fall back to client_types + location.
+    """
+    city = target_location.split(",")[0].strip() if target_location else ""
+    result: list[str] = []
+    rejected: list[str] = []
+
+    for kw in keywords:
+        kw_stripped = kw.strip()
+        if not kw_stripped:
+            continue
+        if _is_seller_keyword(kw_stripped):
+            rejected.append(kw_stripped)
+            logger.debug("[profiler] Rejected seller-only keyword: %r", kw_stripped)
+            continue
+        # Append city if missing and city is known
+        if city and city.lower() not in kw_stripped.lower():
+            kw_stripped = f"{kw_stripped} {city}"
+        result.append(kw_stripped)
+
+    if rejected:
+        logger.info(
+            "[profiler] Keyword validator rejected %d seller-only keywords: %s",
+            len(rejected), rejected,
+        )
+
+    # If we rejected so many that < 3 remain, supplement from target_client_types
+    if len(result) < 3 and target_client_types and city:
+        for client_type in target_client_types:
+            candidate = f"{client_type.strip()} {city}"
+            if candidate.lower() not in [r.lower() for r in result]:
+                result.append(candidate)
+            if len(result) >= 5:
+                break
+        logger.info(
+            "[profiler] Supplemented keywords from target_client_types: %s",
+            result,
+        )
+
+    return result or keywords  # fallback: return original if all rejected
 
 
 # ── Required fields for validation ───────────────────────────────────────────
@@ -102,8 +206,23 @@ async def generate_business_profile(
         )
 
     result = AIProfileOutput(**parsed)
+
+    # Phase 25: Post-process keywords to ensure buyer-targeting quality
+    if result.suggested_keywords and profile_input.target_location:
+        corrected_keywords = _validate_and_correct_keywords(
+            result.suggested_keywords,
+            list(profile_input.target_client_types),
+            profile_input.target_location,
+        )
+        # Rebuild result with corrected keywords (Pydantic V2 model_copy)
+        try:
+            result = result.model_copy(update={"suggested_keywords": corrected_keywords})
+        except AttributeError:
+            # Pydantic V1 fallback
+            result = result.copy(update={"suggested_keywords": corrected_keywords})
+
     logger.info(
-        "AI profile generated: business_type='%s', keywords=%d",
+        "AI profile generated: business_type='%s', keywords=%d (after validation)",
         result.business_type,
         len(result.suggested_keywords),
     )

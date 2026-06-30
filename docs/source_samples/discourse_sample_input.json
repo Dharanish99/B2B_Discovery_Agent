@@ -1,0 +1,18 @@
+[
+  {
+    "title": "Best ERP software for small manufacturers in India?",
+    "cooked": "<p>We are a small textile manufacturer in Tirupur. <strong>Looking for</strong> a good ERP that handles inventory, billing, and supplier management. Budget is 2-5 lakh per year.</p>",
+    "url": "https://discuss.example-forum.com/t/best-erp-small-manufacturers/456",
+    "username": "tirupur_mfg",
+    "category": "Manufacturing Software",
+    "createdAt": "2026-02-10T08:00:00Z"
+  },
+  {
+    "topicTitle": "Need help choosing SaaS for dental practice",
+    "raw": "Our 3-dentist practice is searching for a cloud-based solution that integrates with WhatsApp for appointment reminders. Any recommendations from fellow dental practitioners?",
+    "topicUrl": "https://discourse.dental-community.com/t/saas-dental/789",
+    "username": "dr_smile",
+    "category": "Practice Management",
+    "created_at": "2026-03-01T14:00:00Z"
+  }
+]

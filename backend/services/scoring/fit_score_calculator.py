@@ -148,13 +148,76 @@ _SECTOR_MAP: dict[str, str] = {
     "interior":        "realestate",
     "architect":       "realestate",
 
-    # Manufacturing / industry
-    "manufacturer":    "manufacturing",
-    "factory":         "manufacturing",
-    "industries":      "manufacturing",
-    "export":          "manufacturing",
-    "supplier":        "manufacturing",
-    "wholesale":       "manufacturing",
+    # Manufacturing / industry — Phase 25: greatly expanded for B2B software profiles
+    "manufacturer":             "manufacturing",
+    "manufacturing":            "manufacturing",
+    "factory":                  "manufacturing",
+    "industries":               "manufacturing",
+    "export":                   "manufacturing",
+    "supplier":                 "manufacturing",
+    "wholesale":                "manufacturing",
+    # CNC & machining
+    "cnc":                      "manufacturing",
+    "cnc machining":            "manufacturing",
+    "machining":                "manufacturing",
+    "machine shop":             "manufacturing",
+    "machine parts":            "manufacturing",
+    "machine tools":            "manufacturing",
+    "precision machining":      "manufacturing",
+    # Fabrication
+    "fabrication":              "manufacturing",
+    "fabricator":               "manufacturing",
+    "fabricators":              "manufacturing",
+    "metal fabrication":        "manufacturing",
+    "steel fabrication":        "manufacturing",
+    # Sheet metal
+    "sheet metal":              "manufacturing",
+    "sheet metal works":        "manufacturing",
+    "sheet metal fabrication":  "manufacturing",
+    # Mold & die
+    "mold":                     "manufacturing",
+    "mould":                    "manufacturing",
+    "mold maker":               "manufacturing",
+    "mould maker":              "manufacturing",
+    "mold manufacturer":        "manufacturing",
+    "mould manufacturer":       "manufacturing",
+    "die maker":                "manufacturing",
+    "die casting":              "manufacturing",
+    "tool room":                "manufacturing",
+    "tooling":                  "manufacturing",
+    # Precision & engineering
+    "precision engineering":    "manufacturing",
+    "engineering works":        "manufacturing",
+    "engineering services":     "manufacturing",
+    "mechanical engineering":   "manufacturing",
+    "mechanical works":         "manufacturing",
+    # Automotive
+    "automotive":               "manufacturing",
+    "automotive component":     "manufacturing",
+    "auto component":           "manufacturing",
+    "auto parts":               "manufacturing",
+    "automobile":               "manufacturing",
+    "vehicle component":        "manufacturing",
+    # Industrial equipment
+    "industrial equipment":     "manufacturing",
+    "industrial automation":    "manufacturing",
+    "industrial machinery":     "manufacturing",
+    "plant equipment":          "manufacturing",
+    # Product design & casting
+    "product design":           "manufacturing",
+    "casting":                  "manufacturing",
+    "foundry":                  "manufacturing",
+    "injection molding":        "manufacturing",
+    "injection moulding":       "manufacturing",
+    "plastic molding":          "manufacturing",
+    "plastic moulding":         "manufacturing",
+    "metal works":              "manufacturing",
+    "metal work":               "manufacturing",
+    # Miscellaneous industry
+    "component":                "manufacturing",
+    "components":               "manufacturing",
+    "parts manufacturer":       "manufacturing",
+    "oem":                      "manufacturing",
 
     # Transport & logistics
     "transport":       "logistics",
@@ -203,8 +266,23 @@ _SERVICE_NEED_MAP: dict[str, list[str]] = {
         "google ads", "virtual tour", "photography", "crm",
     ],
     "manufacturing": [
+        # Traditional B2B marketing/web needs (existing)
         "website", "web", "seo", "b2b marketing", "linkedin", "branding",
         "catalogue", "product photography", "export marketing",
+        # Phase 25: CAD / design automation / engineering software needs
+        "cad", "cad software", "2d drafting", "3d modeling", "3d model",
+        "cam", "cnc programming", "cnc software", "manufacturing drawing",
+        "engineering drawing", "technical drawing", "design automation",
+        "mold design", "sheet metal design", "product design software",
+        "design collaboration", "drawing automation",
+        # ERP / production management
+        "erp", "inventory software", "production planning", "workflow automation",
+        "quality management", "maintenance software", "plm", "bill of materials",
+        "bom", "mrp", "manufacturing execution",
+        # Other B2B software/tools manufacturing companies need
+        "machine-ready files", "nc code", "g-code", "cad cam",
+        "industrial automation software", "automation software",
+        "digital twin", "simulation software",
     ],
     "logistics": [
         "website", "web", "seo", "digital marketing", "google ads",

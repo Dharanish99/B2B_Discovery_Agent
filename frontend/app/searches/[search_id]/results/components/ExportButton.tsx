@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { supabase } from "@/lib/supabase";
 import { downloadFile, buildExportUrl, buildExportFilename } from "@/lib/utils/downloadFile";
 
 interface ExportButtonProps {
@@ -57,7 +57,6 @@ export function ExportButton({ searchId, format, label, className }: ExportButto
   async function handleClick() {
     if (abortRef.current) abortRef.current.abort();
 
-    const supabase = createClient();
     const { data: { session } } = await supabase.auth.getSession();
     const token = session?.access_token;
 

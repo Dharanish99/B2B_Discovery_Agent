@@ -1,0 +1,45 @@
+[
+  {
+    "search_id": "sample-search-001",
+    "platform": "reddit",
+    "source_type": "forum_signal",
+    "thread_title": "Looking for a good CRM for dental clinic in Coimbatore",
+    "thread_url": "https://www.reddit.com/r/india/comments/sample123/",
+    "text_excerpt": "Looking for a good CRM for dental clinic in Coimbatore We are a small dental practice…",
+    "pain_point": "looking for affordable CRM software in Coimbatore. Any suggestions? We need something that handle",
+    "buying_intent_score": 75,
+    "sentiment_label": "neutral",
+    "urgency_label": "low",
+    "location_mentioned": "Coimbatore",
+    "extracted_keywords": ["crm", "dental", "clinic", "appointment", "patient"],
+    "mentioned_companies": [],
+    "suggested_search_queries": [
+      "crm provider",
+      "dental provider",
+      "clinic provider",
+      "crm Coimbatore"
+    ],
+    "confidence_level": 85
+  },
+  {
+    "search_id": "sample-search-001",
+    "platform": "reddit",
+    "source_type": "forum_signal",
+    "thread_title": "Searching for website developer for my hospital in Chennai",
+    "thread_url": "https://www.reddit.com/r/india/comments/sample456/",
+    "text_excerpt": "Searching for website developer for my hospital in Chennai Hospital website developme…",
+    "pain_point": "Searching for website developer for my hospital",
+    "buying_intent_score": 80,
+    "sentiment_label": "neutral",
+    "urgency_label": "high",
+    "location_mentioned": "Chennai",
+    "extracted_keywords": ["hospital", "website", "developer", "patient"],
+    "mentioned_companies": [],
+    "suggested_search_queries": [
+      "hospital provider",
+      "website provider",
+      "developer provider"
+    ],
+    "confidence_level": 90
+  }
+]

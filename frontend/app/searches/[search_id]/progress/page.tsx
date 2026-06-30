@@ -22,6 +22,26 @@ const PIPELINE_STAGES = [
 
 type PipelineStage = (typeof PIPELINE_STAGES)[number];
 
+const SOURCE_LABELS: Record<string, string> = {
+  google_places: "Google Places",
+  tavily: "Tavily",
+  apify_justdial: "JustDial",
+  apify_indiamart: "IndiaMART",
+  tracxn: "Tracxn",
+  startup_india: "Startup India",
+  apify_tracxn: "Apify Tracxn",
+  forum_signal: "Forum Signals",
+};
+
+function displaySource(source: string): string {
+  return SOURCE_LABELS[source] ?? source.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function displaySearchType(type?: string | null): string {
+  if (!type) return "Detecting";
+  return type.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 function AppBrand() {
   return (
     <div className="flex items-center gap-3">
@@ -174,6 +194,44 @@ export default function SearchProgressPage() {
               <div className="h-full rounded-full bg-[#253237] transition-all duration-500" style={{ width: `${progress}%` }} />
             </div>
           </div>
+
+          <div className="mb-6 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-2xl border border-[#769FCD]/35 bg-[#F7FBFC]/70 p-4">
+              <p className="text-xs font-black uppercase tracking-[0.14em] text-[#253237]/45">Search Mode</p>
+              <p className="mt-1 text-sm font-black text-[#253237]">{statusData?.search_mode === "deep" ? "Deep Search" : "Normal Search"}</p>
+            </div>
+            <div className="rounded-2xl border border-[#769FCD]/35 bg-[#F7FBFC]/70 p-4">
+              <p className="text-xs font-black uppercase tracking-[0.14em] text-[#253237]/45">Detected Type</p>
+              <p className="mt-1 text-sm font-black text-[#253237]">{displaySearchType(statusData?.detected_search_type)}</p>
+            </div>
+            <div className="rounded-2xl border border-[#769FCD]/35 bg-[#F7FBFC]/70 p-4">
+              <p className="text-xs font-black uppercase tracking-[0.14em] text-[#253237]/45">Selected Sources</p>
+              <p className="mt-1 text-sm font-black text-[#253237]">{statusData?.selected_sources?.length ?? 0}</p>
+            </div>
+          </div>
+
+          {(statusData?.selected_sources?.length ?? 0) > 0 && (
+            <div className="mb-6 rounded-2xl border border-[#769FCD]/35 bg-[#F7FBFC]/70 p-4">
+              <p className="mb-3 text-xs font-black uppercase tracking-[0.14em] text-[#253237]/45">Pipeline Sources</p>
+              <div className="flex flex-wrap gap-2">
+                {statusData?.selected_sources?.map((source) => (
+                  <span key={source} className="chip">{displaySource(source)}</span>
+                ))}
+              </div>
+              {statusData?.skipped_sources && Object.keys(statusData.skipped_sources).length > 0 && (
+                <details className="mt-4">
+                  <summary className="cursor-pointer text-xs font-black uppercase tracking-[0.14em] text-[#253237]/50">Skipped sources</summary>
+                  <div className="mt-3 space-y-2">
+                    {Object.entries(statusData.skipped_sources).map(([source, reason]) => (
+                      <p key={source} className="text-xs font-semibold leading-5 text-[#253237]/62">
+                        <span className="font-black text-[#253237]/75">{displaySource(source)}:</span> {reason}
+                      </p>
+                    ))}
+                  </div>
+                </details>
+              )}
+            </div>
+          )}
 
           <div className="space-y-3">
             {PIPELINE_STAGES.map((stage, index) => (

@@ -69,6 +69,9 @@ class RawLeadNormalized(BaseModel):
     raw_payload:        dict = Field(default_factory=dict)
     normalized_payload: dict = Field(default_factory=dict)
 
+    # Startup enrichment (Phase 17 — optional, non-startup leads leave this empty)
+    startup_enrichment: dict = Field(default_factory=dict)
+
     # Confidence (0–100, set by adapter + calculator)
     source_confidence: int = Field(default=0, ge=0, le=100)
 
@@ -110,7 +113,8 @@ class SourceRouterDecision(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     search_type:    str
-    search_mode:    str  # "normal" | "deep"
+    search_mode:    str  # "normal" | "deep" | "full_pipeline_test"
+    provider_mode:  str = "auto"   # "auto" | "all_enabled" (Phase 23)
     primary_sources:   list[str] = Field(default_factory=list)
     secondary_sources: list[str] = Field(default_factory=list)
     skipped_sources:   dict[str, str] = Field(default_factory=dict)  # source → reason

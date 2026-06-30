@@ -52,6 +52,7 @@ def run_discovery_v2(
     target_location: str,
     desired_lead_count: int = 20,
     search_mode: str = "normal",
+    provider_mode: str = "auto",    # Phase 23
 ) -> int:
     """
     V2 discovery pipeline entry point.
@@ -62,7 +63,8 @@ def run_discovery_v2(
         queries:            AI-generated query strings from Stage 1.
         target_location:    Target city/region string.
         desired_lead_count: Soft cap hint.
-        search_mode:        "normal" or "deep".
+        search_mode:        "normal", "deep", or "full_pipeline_test".
+        provider_mode:      "auto" (dynamic routing) or "all_enabled" (Phase 23 test mode).
 
     Returns:
         int: Number of raw leads stored in the database.
@@ -74,15 +76,51 @@ def run_discovery_v2(
     from services.discovery.exceptions import DiscoveryError
 
     run_start = time.monotonic()
+    trace = None
+    try:
+        from services.observability.search_trace_service import get_search_trace_service
+        trace = get_search_trace_service()
+    except Exception:
+        trace = None
 
     logger.info(
-        "[discovery_v2] Starting: search_id=%s mode=%s queries=%d desired=%d",
-        search_id, search_mode, len(queries), desired_lead_count,
+        "[discovery_v2] Starting: search_id=%s mode=%s provider_mode=%s queries=%d desired=%d",
+        search_id, search_mode, provider_mode, len(queries), desired_lead_count,
     )
+    if trace:
+        trace.record_event(
+            search_id=search_id,
+            stage="discovery",
+            event_type="started",
+            status="started",
+            severity="info",
+            message="Discovery V2 started.",
+            metadata={
+                "search_mode": search_mode,
+                "provider_mode": provider_mode,
+                "query_count": len(queries),
+                "desired_lead_count": desired_lead_count,
+                "target_location": target_location,
+            },
+        )
+        trace.record_event(
+            search_id=search_id,
+            stage="capability_snapshot",
+            event_type="info",
+            status="completed",
+            severity="info",
+            message="Capability snapshot loaded.",
+            metadata=_capability_snapshot(),
+        )
 
     # ── Step 1: Source routing ────────────────────────────────────────────────
     router   = SourceRouter()
-    decision = router.select_sources(business_profile, search_mode=search_mode)
+    decision = router.select_sources(
+        business_profile,
+        search_mode=search_mode,
+        provider_mode=provider_mode,    # Phase 23
+        search_id=search_id,
+    )
 
     logger.info(
         "[discovery_v2] Router decision: type=%s primary=%s secondary=%s skipped=%s",
@@ -94,10 +132,24 @@ def run_discovery_v2(
 
     # ── Step 2: Build provider registry and resolve enabled providers ─────────
     registry  = build_default_registry()
-    providers = registry.get_providers_for_decision(decision, business_profile)
+    # Phase 23/25: pass force_run=True when provider_mode="all_enabled" so
+    # Full Pipeline Test Mode bypasses the secondary supports() filter that
+    # would otherwise block JustDial/IndiaMART for non-matching profile types.
+    force_run = (decision.provider_mode == "all_enabled")
+    providers = registry.get_providers_for_decision(
+        decision, business_profile, search_id=search_id, force_run=force_run
+    )
+    _persist_router_decision(search_id, decision)
 
     if not providers:
         logger.warning("[discovery_v2] No V2 providers available — falling back to V1")
+        if trace:
+            trace.record_warning(
+                search_id,
+                "discovery",
+                "No V2 providers available; falling back to V1 discovery.",
+                metadata={"skipped_sources": decision.skipped_sources},
+            )
         return _fallback_to_v1(search_id, queries, business_profile, target_location, desired_lead_count)
 
     # ── Step 3: Run each provider ─────────────────────────────────────────────
@@ -115,22 +167,73 @@ def run_discovery_v2(
     for provider in providers:
         p_start = time.monotonic()
         try:
+            if trace:
+                trace.record_provider_started(
+                    search_id,
+                    provider.provider_name,
+                    provider.source_type,
+                    metadata={
+                        "query_count": len(queries),
+                        "desired_lead_count": desired_lead_count,
+                        "search_mode": search_mode,
+                    },
+                )
             result = provider.discover(search_id, business_profile, query_plan)
             provider_results.append(result)
+            duration_ms = result.duration_ms or int((time.monotonic() - p_start) * 1000)
 
             if result.success and result.leads:
                 all_leads.extend(result.leads)
                 any_provider_succeeded = True
+                if trace:
+                    trace.record_provider_completed(
+                        search_id,
+                        result.provider_name,
+                        result.source_type,
+                        counts={
+                            "raw_items": len(result.leads),
+                            "normalized": len(result.leads),
+                            "rejected": 0,
+                        },
+                        metadata={"errors": result.errors[:3]},
+                        duration_ms=duration_ms,
+                    )
                 logger.info(
                     "[discovery_v2] Provider %s: success leads=%d duration_ms=%d",
                     result.provider_name, len(result.leads), result.duration_ms,
                 )
             else:
+                if trace:
+                    if result.success:
+                        trace.record_provider_completed(
+                            search_id,
+                            result.provider_name,
+                            result.source_type,
+                            counts={"raw_items": 0, "normalized": 0, "rejected": 0},
+                            metadata={"errors": result.errors[:3]},
+                            duration_ms=duration_ms,
+                        )
+                    else:
+                        trace.record_provider_failed(
+                            search_id,
+                            result.provider_name,
+                            result.source_type,
+                            "; ".join(result.errors) or "Provider returned unsuccessful result.",
+                            metadata={"duration_ms": duration_ms},
+                        )
                 logger.warning(
                     "[discovery_v2] Provider %s: success=%s leads=0 errors=%s",
                     result.provider_name, result.success, result.errors[:2],
                 )
         except Exception as exc:
+            if trace:
+                trace.record_provider_failed(
+                    search_id,
+                    provider.provider_name,
+                    provider.source_type,
+                    exc,
+                    metadata={"duration_ms": int((time.monotonic() - p_start) * 1000)},
+                )
             logger.error(
                 "[discovery_v2] Provider %s raised unhandled exception: %s — continuing",
                 provider.provider_name, exc,
@@ -145,10 +248,93 @@ def run_discovery_v2(
 
     # ── Step 4: Filter — must have business_name ──────────────────────────────
     valid_leads = [l for l in all_leads if l.business_name and l.business_name.strip()]
+    if trace:
+        trace.record_counts(
+            search_id,
+            "normalization",
+            "Normalized provider records.",
+            counts={
+                "raw_items_received": len(all_leads),
+                "normalized_success_count": len(valid_leads),
+                "rejected_count": len(all_leads) - len(valid_leads),
+                "rejection_reasons": {"missing_business_name": len(all_leads) - len(valid_leads)},
+            },
+        )
     logger.info("[discovery_v2] Valid leads after name filter: %d/%d", len(valid_leads), len(all_leads))
+
+    # ── Step 4b: Similar-seller filter (Phase 26) ─────────────────────────────
+    # Removes leads that are competitor companies or resellers of the same product/service
+    # the user's own company sells. Only activates for software/SaaS profiles.
+    seller_filtered_count  = 0
+    seller_filtered_names: list[str] = []
+    try:
+        from services.qualification.similar_seller_filter import filter_similar_sellers
+        similar_seller_input = [
+            {
+                "business_name":     lead.business_name,
+                "category":          lead.category,
+                "product_or_service": lead.product_or_service,
+                "products":          lead.products or [],
+                "_lead_ref":         lead,   # keep reference for re-assembly
+            }
+            for lead in valid_leads
+        ]
+        kept_dicts, filtered_tuples = filter_similar_sellers(similar_seller_input, business_profile)
+
+        if filtered_tuples:
+            filtered_ref_set = {id(d["_lead_ref"]) for d in [f[0] for f in filtered_tuples]}
+            seller_filtered_names = [
+                f[0].get("business_name", "?") for f in filtered_tuples[:5]
+            ]
+            seller_filtered_count = len(filtered_tuples)
+            valid_leads = [l for l in valid_leads if id(l) not in filtered_ref_set]
+
+            logger.info(
+                "[discovery_v2] Similar-seller filter removed %d leads. Examples: %s",
+                seller_filtered_count, seller_filtered_names,
+            )
+        else:
+            logger.debug("[discovery_v2] Similar-seller filter: no leads removed.")
+    except Exception as filter_exc:
+        # Filter is non-critical — log and continue
+        logger.warning(
+            "[discovery_v2] Similar-seller filter error (non-critical): %s", filter_exc
+        )
+
+    if trace and seller_filtered_count > 0:
+        try:
+            trace.record_event(
+                search_id=search_id,
+                stage="normalization",
+                event_type="similar_seller_filter",
+                status="completed",
+                severity="info",
+                message=(
+                    f"Similar-seller filter removed {seller_filtered_count} competitor/reseller leads."
+                ),
+                counts={
+                    "filtered_count": seller_filtered_count,
+                    "remaining_after_filter": len(valid_leads),
+                },
+                metadata={
+                    "examples": seller_filtered_names,
+                    "filter_active": True,
+                },
+            )
+        except Exception:
+            pass
+
+
 
     # ── Step 5: Store raw leads ───────────────────────────────────────────────
     stored_ids = _store_raw_leads_v2(search_id, valid_leads)
+    if trace:
+        trace.record_counts(
+            search_id,
+            "raw_lead_persistence",
+            "Raw lead persistence completed.",
+            counts={"attempted": len(valid_leads), "stored": len(stored_ids), "duplicates_or_failed": len(valid_leads) - len(stored_ids)},
+        )
     logger.info("[discovery_v2] Stored %d raw leads", len(stored_ids))
 
     # ── Step 6: Store lead_source_records ────────────────────────────────────
@@ -156,6 +342,21 @@ def run_discovery_v2(
 
     # ── Step 7: Cross-source matching ─────────────────────────────────────────
     canonical_results = match_leads(valid_leads)
+    if trace:
+        multi_source = sum(1 for item in canonical_results if len(item.sources_found) > 1)
+        conflicts = sum(len(item.conflicts or []) for item in canonical_results)
+        trace.record_counts(
+            search_id,
+            "cross_source_matching",
+            "Cross-source matching completed.",
+            counts={
+                "input_leads": len(valid_leads),
+                "canonical_leads": len(canonical_results),
+                "duplicates_merged": max(len(valid_leads) - len(canonical_results), 0),
+                "multi_source_leads": multi_source,
+                "conflicts_found": conflicts,
+            },
+        )
     logger.info(
         "[discovery_v2] Cross-source match: %d raw → %d canonical",
         len(valid_leads), len(canonical_results),
@@ -163,6 +364,14 @@ def run_discovery_v2(
 
     # ── Step 8: Update source_confidence on raw_leads ─────────────────────────
     _update_source_confidence(search_id, canonical_results)
+    if trace:
+        boosted_count = sum(1 for item in canonical_results if len(item.sources_found) > 1)
+        trace.record_counts(
+            search_id,
+            "source_confidence",
+            "Source confidence update completed.",
+            counts={"canonical_leads": len(canonical_results), "multi_source_boosted": boosted_count},
+        )
 
     # ── Step 9: Update raw_leads_found counter ────────────────────────────────
     _update_raw_leads_count(search_id, len(stored_ids))
@@ -172,8 +381,62 @@ def run_discovery_v2(
         "[discovery_v2] Done: raw=%d canonical=%d providers=%d duration_ms=%d",
         len(stored_ids), len(canonical_results), len(providers), total_ms,
     )
+    if trace:
+        trace.record_event(
+            search_id=search_id,
+            stage="discovery",
+            event_type="completed",
+            status="completed",
+            severity="info",
+            message="Discovery V2 completed.",
+            counts={
+                "raw_leads": len(stored_ids),
+                "canonical_leads": len(canonical_results),
+                "providers_run": len(providers),
+            },
+            duration_ms=total_ms,
+        )
 
     return len(stored_ids)
+
+
+def _capability_snapshot() -> dict:
+    from config.settings import get_settings
+    settings = get_settings()
+    return {
+        "DISCOVERY_V2_ENABLED": bool(getattr(settings, "DISCOVERY_V2_ENABLED", False)),
+        "APIFY_ENABLED": bool(getattr(settings, "APIFY_ENABLED", False)),
+        "APIFY_JUSTDIAL_ENABLED": bool(getattr(settings, "APIFY_JUSTDIAL_ENABLED", False)),
+        "APIFY_INDIAMART_ENABLED": bool(getattr(settings, "APIFY_INDIAMART_ENABLED", False)),
+        "APIFY_TOKEN_PRESENT": bool(getattr(settings, "APIFY_TOKEN", "")),
+        "STARTUP_SOURCES_ENABLED": bool(getattr(settings, "STARTUP_SOURCES_ENABLED", False)),
+        "FORUM_SIGNALS_ENABLED": bool(getattr(settings, "FORUM_SIGNALS_ENABLED", False)),
+        "PLAYWRIGHT_FETCHER_ENABLED": bool(getattr(settings, "PLAYWRIGHT_FETCHER_ENABLED", False)),
+        "DEEP_SEARCH_ENABLED": bool(getattr(settings, "DEEP_SEARCH_ENABLED", False)),
+        "TAVILY_API_KEY_PRESENT": bool(getattr(settings, "TAVILY_API_KEY", "")),
+        "GOOGLE_PLACES_API_KEY_PRESENT": bool(getattr(settings, "GOOGLE_PLACES_API_KEY", "")),
+    }
+
+
+def _persist_router_decision(search_id: str, decision: SourceRouterDecision) -> None:
+    """Best-effort persistence of the router decision for UI transparency."""
+    try:
+        from services import search_service
+
+        selected_sources = list(dict.fromkeys(
+            decision.primary_sources
+            + decision.secondary_sources
+            + decision.deep_validation_sources
+        ))
+        search_service.sync_update_source_router_decision(
+            search_id=search_id,
+            detected_search_type=decision.search_type,
+            selected_sources=selected_sources,
+            skipped_sources=decision.skipped_sources,
+            source_router_decision=decision.model_dump(),
+        )
+    except Exception as exc:
+        logger.warning("[discovery_v2] Could not persist router decision: %s", exc)
 
 
 # ── Storage helpers ───────────────────────────────────────────────────────────
@@ -226,6 +489,32 @@ def _store_raw_leads_v2(
             "normalized_payload":   lead.normalized_payload or {},
             "sources_found":        [lead.source_type],
         }
+
+        # Phase 17: persist startup enrichment if present
+        if lead.startup_enrichment:
+            row["startup_enrichment"] = lead.startup_enrichment
+            # Also flatten top-level startup fields for indexed columns
+            enr = lead.startup_enrichment
+            if enr.get("stage"):
+                row["startup_stage"] = enr["stage"]
+            if enr.get("sector") or enr.get("industry"):
+                row["startup_sector"] = enr.get("sector") or enr.get("industry")
+            if enr.get("funding_status"):
+                row["startup_funding_status"] = enr["funding_status"]
+            if enr.get("founders"):
+                row["startup_founders"] = enr["founders"]
+            if enr.get("investors"):
+                row["startup_investors"] = enr["investors"]
+            if enr.get("founded_year"):
+                row["startup_founded_year"] = enr["founded_year"]
+            if enr.get("city"):
+                row["startup_city"] = enr["city"]
+            if enr.get("country"):
+                row["startup_country"] = enr["country"]
+            if enr.get("website"):
+                row["startup_website"] = enr["website"]
+            if enr.get("dpiit_recognized") is not None:
+                row["dpiit_recognized"] = enr["dpiit_recognized"]
 
         # Optional core fields
         for field in ("category", "location", "address", "phone", "email", "website", "source_url"):

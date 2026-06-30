@@ -1,0 +1,18 @@
+[
+  {
+    "question": "What is the best CRM software for a dental clinic in India?",
+    "answer": "For small dental clinics in India, I recommend looking at specialized solutions like Practo or Dentrix. For a more budget-friendly option, HubSpot CRM has a free tier that works well.",
+    "url": "https://www.quora.com/What-is-best-CRM-dental-clinic-India",
+    "author": "dental_consultant",
+    "topics": ["CRM", "Dentistry", "Healthcare Technology", "India"],
+    "date": "2026-01-20"
+  },
+  {
+    "questionTitle": "How do I find a good website developer for my hospital?",
+    "answerText": "I'd suggest posting on platforms like Upwork or Freelancer, or asking for recommendations in local business communities. For a hospital website, you need someone experienced with healthcare compliance.",
+    "url": "https://www.quora.com/How-find-website-developer-hospital",
+    "writer": "tech_advisor",
+    "topics": ["Web Development", "Healthcare", "Hospital Management"],
+    "createdAt": "2026-02-05T12:00:00Z"
+  }
+]

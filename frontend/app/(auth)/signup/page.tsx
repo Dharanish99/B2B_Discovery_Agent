@@ -9,7 +9,7 @@ function AuthBrand() {
   return (
     <Link href="/" className="inline-flex items-center gap-3">
       <span className="brand-mark">bd</span>
-      <span className="text-sm font-black uppercase tracking-[0.18em] text-[#253237]/68">Discovery Engine</span>
+      <span className="text-sm font-black uppercase tracking-[0.18em] text-[#253237]/70">Discovery Engine</span>
     </Link>
   );
 }
@@ -65,7 +65,7 @@ export default function SignupPage() {
           <div className="mt-12 max-w-md">
             <p className="kicker">New account</p>
             <h2 className="mt-5 text-4xl font-black tracking-[-0.06em] text-[#253237]">Create your workspace</h2>
-            <p className="mt-2 text-sm leading-6 text-[#253237]/62">Set up access, then move straight into the business profile that powers discovery.</p>
+            <p className="mt-2 text-sm leading-6 text-[#253237]/70">Set up access, then move straight into the business profile that powers discovery.</p>
           </div>
 
           <form onSubmit={handleSubmit} className="mt-9 max-w-md space-y-5">
@@ -119,7 +119,7 @@ export default function SignupPage() {
             </button>
           </form>
 
-          <p className="mt-7 max-w-md text-center text-sm font-semibold text-[#253237]/58">
+          <p className="mt-7 max-w-md text-center text-sm font-semibold text-[#253237]/60">
             Already have an account?{" "}
             <Link href="/login" className="font-black text-[#253237] underline decoration-[#769FCD] underline-offset-4">
               Sign in

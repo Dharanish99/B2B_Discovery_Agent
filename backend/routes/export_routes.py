@@ -78,6 +78,21 @@ async def export_csv(
       422 — invalid label value.
     """
     label_str = LABEL_FILTER_MAP[label] if label else None
+    trace = None
+    try:
+        from services.observability.search_trace_service import get_search_trace_service
+        trace = get_search_trace_service()
+        trace.record_event(
+            search_id=str(search_id),
+            stage="export",
+            event_type="started",
+            status="started",
+            severity="info",
+            message="CSV export requested.",
+            metadata={"format": "csv", "label_filter": label_str},
+        )
+    except Exception:
+        trace = None
 
     try:
         leads, _meta = prepare_export_data(
@@ -89,6 +104,8 @@ async def export_csv(
         raise
     except Exception as exc:
         logger.error("[export_routes] CSV export unexpected error: search_id=%s %s", search_id, exc)
+        if trace:
+            trace.record_error(str(search_id), "export", "CSV export preparation failed.", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Export generation failed. Please try again.",
@@ -98,6 +115,8 @@ async def export_csv(
         csv_bytes = csv_builder.build_csv_bytes(leads)
     except Exception as exc:
         logger.error("[export_routes] CSV build failed: search_id=%s %s", search_id, exc)
+        if trace:
+            trace.record_error(str(search_id), "export", "CSV export build failed.", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Export generation failed. Please try again.",
@@ -105,6 +124,23 @@ async def export_csv(
 
     filename = _csv_filename(str(search_id))
     logger.info("[export_routes] CSV export: search_id=%s rows=%d filename=%s", search_id, len(leads), filename)
+    if trace:
+        columns = list(leads[0].keys()) if leads else []
+        trace.record_event(
+            search_id=str(search_id),
+            stage="export",
+            event_type="completed",
+            status="success",
+            severity="info",
+            message="CSV export generated.",
+            counts={"lead_count": len(leads), "column_count": len(columns)},
+            metadata={
+                "format": "csv",
+                "label_filter": label_str,
+                "columns": columns,
+                "v2_fields_included": any(c in columns for c in ("source_confidence", "enrichment_summary", "startup_enrichment")),
+            },
+        )
 
     return StreamingResponse(
         csv_bytes,
@@ -147,6 +183,21 @@ async def export_excel(
       422 — invalid label value.
     """
     label_str = LABEL_FILTER_MAP[label] if label else None
+    trace = None
+    try:
+        from services.observability.search_trace_service import get_search_trace_service
+        trace = get_search_trace_service()
+        trace.record_event(
+            search_id=str(search_id),
+            stage="export",
+            event_type="started",
+            status="started",
+            severity="info",
+            message="Excel export requested.",
+            metadata={"format": "excel", "label_filter": label_str},
+        )
+    except Exception:
+        trace = None
 
     try:
         leads, search_meta = prepare_export_data(
@@ -158,6 +209,8 @@ async def export_excel(
         raise
     except Exception as exc:
         logger.error("[export_routes] Excel export unexpected error: search_id=%s %s", search_id, exc)
+        if trace:
+            trace.record_error(str(search_id), "export", "Excel export preparation failed.", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Export generation failed. Please try again.",
@@ -174,6 +227,8 @@ async def export_excel(
         )
     except Exception as exc:
         logger.error("[export_routes] Excel build failed: search_id=%s %s", search_id, exc)
+        if trace:
+            trace.record_error(str(search_id), "export", "Excel export build failed.", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Export generation failed. Please try again.",
@@ -181,6 +236,23 @@ async def export_excel(
 
     filename = _excel_filename(str(search_id))
     logger.info("[export_routes] Excel export: search_id=%s rows=%d filename=%s", search_id, len(leads), filename)
+    if trace:
+        columns = list(leads[0].keys()) if leads else []
+        trace.record_event(
+            search_id=str(search_id),
+            stage="export",
+            event_type="completed",
+            status="success",
+            severity="info",
+            message="Excel export generated.",
+            counts={"lead_count": len(leads), "column_count": len(columns)},
+            metadata={
+                "format": "excel",
+                "label_filter": label_str,
+                "columns": columns,
+                "v2_fields_included": any(c in columns for c in ("source_confidence", "enrichment_summary", "startup_enrichment")),
+            },
+        )
 
     return StreamingResponse(
         excel_bytes,

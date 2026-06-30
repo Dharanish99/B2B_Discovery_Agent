@@ -1,0 +1,32 @@
+[
+  {
+    "search_id": "sample-search-003",
+    "platform": "quora",
+    "source_type": "forum_signal",
+    "thread_title": "What is the best CRM software for a dental clinic in India?",
+    "thread_url": "https://www.quora.com/What-is-best-CRM-dental-clinic-India",
+    "text_excerpt": "What is the best CRM software for a dental clinic in India? For small dental clinics…",
+    "pain_point": null,
+    "buying_intent_score": 35,
+    "sentiment_label": "positive",
+    "urgency_label": "low",
+    "industry_mentioned": "CRM, Dentistry, Healthcare Technology",
+    "extracted_keywords": ["crm", "dental", "clinic", "healthcare"],
+    "confidence_level": 65
+  },
+  {
+    "search_id": "sample-search-003",
+    "platform": "quora",
+    "source_type": "forum_signal",
+    "thread_title": "How do I find a good website developer for my hospital?",
+    "thread_url": "https://www.quora.com/How-find-website-developer-hospital",
+    "text_excerpt": "How do I find a good website developer for my hospital? I'd suggest posting on…",
+    "pain_point": "find a good website developer for my hospital",
+    "buying_intent_score": 45,
+    "sentiment_label": "neutral",
+    "urgency_label": "low",
+    "industry_mentioned": "Web Development, Healthcare",
+    "extracted_keywords": ["website", "developer", "hospital", "healthcare"],
+    "confidence_level": 75
+  }
+]

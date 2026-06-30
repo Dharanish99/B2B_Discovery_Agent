@@ -89,6 +89,34 @@ def _extract_gstin(lead: RawLeadNormalized) -> Optional[str]:
     return None
 
 
+def _extract_cin(lead: RawLeadNormalized) -> Optional[str]:
+    """
+    Extract and normalize CIN (Company Identification Number) from startup_enrichment
+    or normalized_payload. CIN is a 21-character alphanumeric identifier.
+    Returns None if not present or format is invalid. (Phase 17)
+    """
+    for container in (lead.startup_enrichment, lead.normalized_payload or {}):
+        val = container.get("cin") if container else None
+        if val and isinstance(val, str):
+            cleaned = re.sub(r"\s+", "", val).upper()
+            if len(cleaned) >= 15:  # CIN starts with L/U + 5 digits + 2 letters...
+                return cleaned
+    return None
+
+
+def _extract_dpiit_number(lead: RawLeadNormalized) -> Optional[str]:
+    """
+    Extract DPIIT recognition number from startup_enrichment.
+    Used as a strong match signal for startup leads. (Phase 17)
+    """
+    enrichment = lead.startup_enrichment or {}
+    for key in ("dpiit_number", "recognitionNumber", "dpiit_recognition_number"):
+        val = enrichment.get(key)
+        if val and isinstance(val, str) and val.strip():
+            return val.strip().upper()
+    return None
+
+
 def _similarity(a: str, b: str) -> float:
     """Compute SequenceMatcher ratio between two strings."""
     if not a or not b:
@@ -133,6 +161,13 @@ def _pick_canonical(leads: list[RawLeadNormalized]) -> RawLeadNormalized:
                 # canonical takes priority; other only fills missing keys
                 merged_payload.update(canonical.normalized_payload)
             canonical.normalized_payload = merged_payload
+        # Phase 17: Merge startup_enrichment fields
+        if other.startup_enrichment:
+            from services.startups.startup_schemas import merge_startup_enrichments
+            canonical.startup_enrichment = merge_startup_enrichments(
+                canonical.startup_enrichment or {},
+                other.startup_enrichment,
+            )
 
     return canonical
 
@@ -201,6 +236,8 @@ def match_leads(
     phone_index:  dict[str, list[int]] = {}
     domain_index: dict[str, list[int]] = {}
     gstin_index:  dict[str, list[int]] = {}  # Phase 14: IndiaMART GSTIN index
+    cin_index:    dict[str, list[int]] = {}  # Phase 17: Startup CIN index
+    dpiit_index:  dict[str, list[int]] = {}  # Phase 17: DPIIT recognition number index
 
     for i, lead in enumerate(leads):
         phone_key = _normalize_phone(lead.phone)
@@ -215,6 +252,14 @@ def match_leads(
         if gstin_key:
             gstin_index.setdefault(gstin_key, []).append(i)
 
+        cin_key = _extract_cin(lead)  # Phase 17: startup CIN
+        if cin_key:
+            cin_index.setdefault(cin_key, []).append(i)
+
+        dpiit_key = _extract_dpiit_number(lead)  # Phase 17: DPIIT recognition number
+        if dpiit_key:
+            dpiit_index.setdefault(dpiit_key, []).append(i)
+
     # ── GSTIN matches (strongest — unique supplier identifier) ────────────────
     for indices in gstin_index.values():
         if len(indices) > 1:
@@ -222,6 +267,28 @@ def match_leads(
                 union(indices[0], indices[j])
                 logger.debug(
                     "[cross_source_matcher] GSTIN match: '%s' ↔ '%s'",
+                    leads[indices[0]].business_name,
+                    leads[indices[j]].business_name,
+                )
+
+    # ── CIN matches (Phase 17 — unique company identifier for startups) ────────
+    for indices in cin_index.values():
+        if len(indices) > 1:
+            for j in range(1, len(indices)):
+                union(indices[0], indices[j])
+                logger.debug(
+                    "[cross_source_matcher] CIN match: '%s' ↔ '%s'",
+                    leads[indices[0]].business_name,
+                    leads[indices[j]].business_name,
+                )
+
+    # ── DPIIT recognition number matches (Phase 17) ────────────────────────────
+    for indices in dpiit_index.values():
+        if len(indices) > 1:
+            for j in range(1, len(indices)):
+                union(indices[0], indices[j])
+                logger.debug(
+                    "[cross_source_matcher] DPIIT match: '%s' ↔ '%s'",
                     leads[indices[0]].business_name,
                     leads[indices[j]].business_name,
                 )

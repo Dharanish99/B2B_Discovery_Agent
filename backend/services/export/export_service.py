@@ -81,19 +81,52 @@ def _transform_lead(lead: dict) -> dict:
     """
     Apply export-specific field transformations to a single lead dict.
 
-    - confidence_level: float → "XX%" string, or "" if None.
+    - confidence_level: may be a float (0–1), int (0–100), string ("high"/"medium"/"low"),
+      or already a percent string ("75%"). All cases are handled correctly.
+      Phase 25: fixed — previously float("high") raised ValueError → blank column.
     - date_found: ISO datetime string → "YYYY-MM-DD", or "" if None.
     - All other None values are kept as None (Excel renders as empty cell).
     """
     out = dict(lead)
 
-    # confidence_level: 0.85 → "85%"
+    # confidence_level: normalize various input types to "XX%" string
+    # Possible inputs:
+    #   "high" / "medium" / "low"  ← text from raw_leads.confidence_level
+    #   0.85                        ← float 0–1 from some normalizers
+    #   75                          ← int 0–100
+    #   "75%"                       ← already formatted
+    #   None                        ← missing
+    _CONFIDENCE_STRING_MAP = {
+        "high":   "90%",
+        "medium": "60%",
+        "low":    "30%",
+    }
     cl = out.get("confidence_level")
     if cl is not None:
-        try:
-            out["confidence_level"] = f"{int(round(float(cl) * 100))}%"
-        except (TypeError, ValueError):
-            out["confidence_level"] = ""
+        cl_str = str(cl).strip().lower()
+        if cl_str in _CONFIDENCE_STRING_MAP:
+            # e.g. "high" → "90%"
+            out["confidence_level"] = _CONFIDENCE_STRING_MAP[cl_str]
+        elif cl_str.endswith("%"):
+            # Already "75%" — keep as-is (validate it's a number)
+            try:
+                numeric = int(cl_str.rstrip("%"))
+                out["confidence_level"] = f"{min(max(numeric, 0), 100)}%"
+            except (TypeError, ValueError):
+                out["confidence_level"] = ""
+        else:
+            try:
+                numeric = float(cl)
+                if 0.0 <= numeric <= 1.0:
+                    # float 0-1 → percentage
+                    out["confidence_level"] = f"{int(round(numeric * 100))}%"
+                elif 1.0 < numeric <= 100.0:
+                    # int/float 0-100
+                    out["confidence_level"] = f"{int(round(numeric))}%"
+                else:
+                    out["confidence_level"] = ""
+            except (TypeError, ValueError):
+                out["confidence_level"] = ""
     else:
         out["confidence_level"] = ""
 

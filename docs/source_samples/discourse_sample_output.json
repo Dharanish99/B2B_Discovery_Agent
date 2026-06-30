@@ -1,0 +1,32 @@
+[
+  {
+    "search_id": "sample-search-002",
+    "platform": "discourse",
+    "source_type": "forum_signal",
+    "thread_title": "Best ERP software for small manufacturers in India?",
+    "thread_url": "https://discuss.example-forum.com/t/best-erp-small-manufacturers/456",
+    "text_excerpt": "Best ERP software for small manufacturers in India? We are a small textile manufacturer…",
+    "pain_point": "Looking for a good ERP that handles inventory, billing, and supplier management",
+    "buying_intent_score": 70,
+    "sentiment_label": "neutral",
+    "urgency_label": "low",
+    "industry_mentioned": "Manufacturing Software",
+    "extracted_keywords": ["erp", "inventory", "billing", "supplier", "manufacturer"],
+    "confidence_level": 85
+  },
+  {
+    "search_id": "sample-search-002",
+    "platform": "discourse",
+    "source_type": "forum_signal",
+    "thread_title": "Need help choosing SaaS for dental practice",
+    "thread_url": "https://discourse.dental-community.com/t/saas-dental/789",
+    "text_excerpt": "Need help choosing SaaS for dental practice Our 3-dentist practice is searching for…",
+    "pain_point": "searching for a cloud-based solution that integrates with WhatsApp for appointment reminders",
+    "buying_intent_score": 65,
+    "sentiment_label": "neutral",
+    "urgency_label": "low",
+    "industry_mentioned": "Practice Management",
+    "extracted_keywords": ["dental", "saas", "appointment", "whatsapp", "cloud"],
+    "confidence_level": 80
+  }
+]

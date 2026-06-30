@@ -14,15 +14,16 @@ Architecture rules enforced here:
 """
 
 import logging
-import socket
 import time
-from urllib.parse import urlparse
 
 from config.settings import get_settings
 from schemas.raw_lead_schemas import RawLeadCandidate
 from services.ai import lead_extractor
 from services.ai.lead_extractor import LeadExtractionInput
-from services.discovery import google_places_client, raw_lead_storage, selenium_fetcher, tavily_client, website_fetcher
+from services.discovery import google_places_client, raw_lead_storage, tavily_client, website_fetcher
+# selenium_fetcher is DEPRECATED (Phase 16) — replaced by FetchStrategyRouter.
+# The import is kept as a comment to document the removal.
+# from services.discovery import selenium_fetcher  # noqa: E501 — REMOVED Phase 16
 from services.discovery.exceptions import DiscoveryAuthError, DiscoveryError, DiscoveryRateLimitError
 
 
@@ -56,6 +57,10 @@ def run(
     settings = get_settings()
     all_candidates: list[RawLeadCandidate] = []
     collection_cap = max(desired_lead_count * 3, 30)  # Minimum 30 even for small requests
+
+    # Phase 16: one FetchStrategyRouter per discovery run — carries circuit breaker state
+    from services.enrichment.fetchers.fetch_strategy_router import FetchStrategyRouter
+    fetch_router = FetchStrategyRouter(settings)
     run_start = time.monotonic()
 
     logger.info(
@@ -148,31 +153,28 @@ def run(
         if url and "google.com/maps" in url:
             url = candidate.api_website  # Only use the actual website, not the Maps link
 
-        # Primary fetch
+        # Phase 16: Use FetchStrategyRouter (static first, Playwright fallback if enabled).
+        # Selenium is no longer called at runtime (SELENIUM_FETCHER_ENABLED=false by default).
         content: str | None = None
         if url and "google.com/maps" not in url:
-            content = website_fetcher.fetch_website_content(url)
-            if content:
+            fetch_result = fetch_router.fetch(
+                url,
+                lead=candidate.__dict__ if hasattr(candidate, "__dict__") else {},
+                purpose="discovery",
+            )
+            if fetch_result.success and fetch_result.text:
+                content = fetch_result.text
                 candidate.had_website_content = True
-
-            # Selenium fallback — only if domain actually resolves.
-            # Dead/expired domains fail DNS immediately; skipping Chrome startup
-            # for them saves 5-7s per lead.
-            if not content:
-                try:
-                    host = urlparse(url).hostname or ""
-                    socket.getaddrinfo(host, None, socket.AF_INET, socket.SOCK_STREAM)
-                    _dns_ok = True
-                except socket.gaierror:
-                    _dns_ok = False
-                    logger.debug("[discovery] DNS failed for %s — skipping Selenium", url)
-
-                if _dns_ok:
-                    logger.debug("[discovery] Primary fetch failed for %s — trying Selenium", url)
-                    content = selenium_fetcher.fetch_with_selenium(url)
-                    if content:
-                        candidate.had_website_content = True
-                        logger.debug("[discovery] Selenium succeeded for %s", url)
+                if fetch_result.fallback_used:
+                    logger.debug(
+                        "[discovery] Playwright fallback used for %s (text=%d chars)",
+                        url[:60], fetch_result.text_length,
+                    )
+            elif fetch_result.error:
+                logger.debug(
+                    "[discovery] Fetch failed for %s: fetcher=%s error=%s",
+                    url[:60], fetch_result.fetcher, fetch_result.error,
+                )
 
         # AI extraction (per-candidate)
         try:

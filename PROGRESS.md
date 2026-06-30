@@ -256,3 +256,282 @@ Activation:
   APIFY_TOKEN=your_apify_token_here
   APIFY_JUSTDIAL_ENABLED=true
 
+
+---
+
+## Phase 17 — Startup Discovery V1
+
+Status: COMPLETE
+Date: 2026-06-12
+
+### What was built
+
+**New files (25):**
+- backend/services/startups/__init__.py
+- backend/services/startups/startup_schemas.py — StartupEnrichment dataclass + dict utilities
+- backend/services/startups/startup_profile_normalizer.py — Stage/funding/sector/CIN/DPIIT normalization
+- backend/services/startups/startup_query_builder.py — Generates startup-specific search queries
+- backend/services/startups/startup_confidence_calculator.py — startup_source_confidence (0-100)
+- backend/services/startups/startup_validation_service.py — Identity validation, enrichment merge
+- backend/services/discovery/adapters/tracxn_adapter.py — Tracxn record normalizer
+- backend/services/discovery/adapters/startup_india_adapter.py — Startup India normalizer
+- backend/services/discovery/adapters/apify_tracxn_actor_adapter.py — Experimental Apify adapter
+- backend/services/discovery/providers/tracxn_provider.py — Official Tracxn API provider skeleton
+- backend/services/discovery/providers/startup_india_provider.py — 3-mode Startup India provider
+- backend/services/discovery/providers/apify_tracxn_provider.py — Experimental Apify Tracxn provider
+- backend/scripts/probe_tracxn_source.py
+- backend/scripts/probe_startup_india_source.py
+- backend/scripts/probe_apify_tracxn_actor.py
+- database/migrations/017_startup_discovery_schema.sql — 12 nullable startup columns
+- docs/STARTUP_SOURCE_EVALUATION.md — Full source evaluation documentation
+- 7 new test files (74 tests, all passing)
+
+**Modified files (8):**
+- backend/config/settings.py — Phase 17 startup flags
+- backend/config/.env.example — Phase 17 section
+- backend/schemas/discovery_v2_schemas.py — startup_enrichment field in RawLeadNormalized
+- backend/services/discovery/normalization/source_type.py — APIFY_TRACXN, STARTUP_WEBSITE
+- backend/services/discovery/normalization/cross_source_matcher.py — CIN, DPIIT match signals
+- backend/services/discovery/source_router.py — Expanded startup_discovery routing
+- backend/services/discovery/provider_registry.py — Register real startup providers
+- backend/services/discovery/discovery_orchestrator_v2.py — Startup enrichment persistence
+
+### Source design
+
+| Source | Mode | Status |
+|---|---|---|
+| Tracxn Official API | official_api | Skeleton — requires API contract |
+| Startup India | validation_only (default), dataset_file, api | Fully implemented |
+| Apify Tracxn | Experimental | Behind 4 flags, disabled by default |
+| Tavily | Always-on fallback | Works immediately |
+
+### Verification
+- 74 Phase 17 tests: 74 passed, 0 failed
+- Full regression suite: 724 passed, 28 pre-existing failures (unchanged from Phase 16)
+- Backward compatibility: STARTUP_SOURCES_ENABLED=false by default — existing MVP unchanged
+
+### Activation
+  STARTUP_SOURCES_ENABLED=true
+  STARTUP_INDIA_ENABLED=true
+  STARTUP_INDIA_SOURCE_MODE=dataset_file
+  STARTUP_INDIA_DATASET_PATH=/path/to/your/companies.csv
+
+  (Tracxn requires TRACXN_API_KEY + TRACXN_API_BASE_URL — see docs/STARTUP_SOURCE_EVALUATION.md)
+
+---
+
+## Phase 18 Completed: Forum Intelligence V1
+
+**Date:** 2026-06-12  
+**Tests:** 100/100 Phase 18 tests passing | 824 passed in full regression (28 pre-existing failures, 0 regressions from Phase 18)
+
+### What was built
+
+Forum Intelligence V1 adds a market signal layer to the B2B Discovery Engine. Forum posts are **market insight data, NOT leads**. All forum signals are stored in the orum_signals table and never in qualified_leads.
+
+**Key invariants:**
+- Forum signals are never inserted into qualified_leads
+- uying_intent_score (0-100) is separate from it_score
+- Forum failure never changes search status or lead results
+- No author personal data stored (author_label is masked, generic, max 20 chars)
+- Public data only — no login, no cookie scraping, no CAPTCHA bypass
+
+### New files (26)
+
+**Core services (10):**
+- ackend/services/forum/__init__.py
+- ackend/services/forum/forum_signal_schemas.py — ForumSignalNormalized dataclass
+- ackend/services/forum/forum_query_builder.py — Demand-intent query generation
+- ackend/services/forum/buying_intent_scorer.py — Rule-based 0-100 scorer
+- ackend/services/forum/pain_point_extractor.py — Rule-based pain point / keyword / sentiment
+- ackend/services/forum/forum_signal_normalizer.py — Pipeline orchestration
+- ackend/services/forum/forum_summary_builder.py — Non-AI market summary
+- ackend/services/forum/forum_provider_registry.py — Defensive provider loader
+- ackend/services/forum/forum_orchestrator.py — Top-level coordinator (never raises)
+- ackend/services/forum/forum_signals_repository.py — Supabase CRUD layer
+
+**Providers (6):**
+- ackend/services/forum/providers/base_forum_provider.py — ForumProvider ABC
+- ackend/services/forum/providers/reddit_forum_provider.py — Apify (primary + backup actor)
+- ackend/services/forum/providers/discourse_forum_provider.py — Apify with configurable start URLs
+- ackend/services/forum/providers/quora_forum_provider.py — Experimental, disabled by default
+- ackend/services/forum/providers/tavily_forum_provider.py — Tavily fallback (on by default)
+- ackend/services/forum/adapters/reddit_actor_adapter.py + discourse_actor_adapter.py + quora_actor_adapter.py
+
+**Database:**
+- database/migrations/018_forum_signals_schema.sql — forum_signals table + 4 searches columns
+
+**Tests (8 files, 100 tests):**
+- test_forum_query_builder.py, test_reddit_actor_adapter.py, test_discourse_actor_adapter.py,
+  test_quora_actor_adapter.py, test_buying_intent_scorer.py, test_pain_point_extractor.py,
+  test_forum_signal_normalizer.py, test_forum_orchestrator_mocked.py
+
+**Docs:** docs/FORUM_SOURCE_EVALUATION.md + 6 sample JSON files
+
+**Probe scripts:** scripts/probe_reddit_actor.py, probe_discourse_actor.py, probe_quora_actor.py
+
+### Modified files (5)
+- ackend/config/settings.py — 18 new Phase 18 forum config keys
+- ackend/config/.env.example — Full Phase 18 section with activation instructions
+- ackend/workers/search_job.py — Stage 7: Forum Intelligence (non-blocking try/except)
+- ackend/services/ai/result_context_builder.py — Compact forum_context section for Ask AI
+
+### Source design
+
+| Source | Status | Enabled by default |
+|---|---|---|
+| Reddit (Apify) | Implemented | No — requires FORUM_REDDIT_ENABLED=true |
+| Discourse (Apify) | Implemented | No — requires start URLs configured |
+| Quora (Apify) | Experimental skeleton | No — requires FORUM_QUORA_ENABLED=true |
+| Tavily fallback | Implemented | Yes (when FORUM_SIGNALS_ENABLED=true) |
+
+### Activation (minimum setup)
+  FORUM_SIGNALS_ENABLED=true
+  FORUM_TAVILY_FALLBACK_ENABLED=true    # default — works with existing TAVILY_API_KEY
+  
+  # For Reddit (requires Apify):
+  APIFY_ENABLED=true
+  APIFY_TOKEN=<your token>
+  FORUM_REDDIT_ENABLED=true
+  
+  # First: run database/migrations/018_forum_signals_schema.sql in Supabase SQL Editor
+
+---
+
+## Phase 19 - Discovery Intelligence UI Updates: COMPLETED
+
+Completed:
+
+* Audited existing results UI and API response shapes in `docs/PHASE_19_UI_AUDIT.md`.
+* Updated lead/search TypeScript types for optional V2 fields.
+* Added SourceBadges component.
+* Added SourceConfidenceBadge component.
+* Added DataConflictIndicator component.
+* Updated LeadTable and LeadTableRow with source/trust/conflict intelligence.
+* Added Discovery Intelligence summary metrics.
+* Added EnrichmentSummaryPanel.
+* Updated LeadDetail view with source intelligence and enrichment evidence sections.
+* Added StartupInfoPanel.
+* Added ForumMarketInsightsCard.
+* Added advanced client-side filters for trust/source/contact/conflict/startup fields.
+* Improved empty states for no leads and no high-trust results.
+* Added backend response fields where available without exposing raw payloads.
+* Added safe forum summary endpoint for market insights.
+* Existing export integration was left unchanged.
+* Existing Ask AI integration was left unchanged.
+* Old searches without V2 fields render safely through optional types and API normalization.
+
+Notes:
+
+* UI now shows where leads came from and how trustworthy the data is.
+* source_confidence is displayed separately from FitScore.
+* Forum signals are shown as market insights, not leads.
+* Startup fields are shown only when available.
+* Raw source payloads and raw forum payloads are not exposed in normal UI.
+* No core discovery/scoring/enrichment/provider logic was changed.
+* Frontend lint and production build pass.
+* Backend syntax compile passes.
+* Pytest was not run because the active Python interpreter does not have pytest installed.
+
+---
+
+## Phase 20 - Dynamic Pipeline Controls and Search Mode Routing: COMPLETED
+
+Completed:
+
+* Audited environment flags and runtime source routing.
+* Created DYNAMIC_PIPELINE_AUDIT.md.
+* Added search_mode support in frontend search creation flow.
+* Added Normal Search / Deep Search control.
+* Added backend search_mode request validation.
+* Added search_mode persistence.
+* Added detected_search_type persistence.
+* Added selected_sources and skipped_sources persistence.
+* Updated Source Router to treat env flags as capability switches.
+* Ensured business profile dynamically determines pipeline using profile fields and ai_profile_json.
+* Ensured Deep Search adds validation depth without blindly running all sources.
+* Added selected/skipped source visibility in progress/results UI.
+* Added DYNAMIC_PIPELINE_TEST_PROFILES.md.
+* Added targeted backend tests for search_mode validation, router selection, and worker mode handoff.
+* Existing discovery, enrichment, scoring, Ask AI, and export behavior were left intact.
+
+Notes:
+
+* `.env` flags define availability, not per-search behavior.
+* Backend Source Router remains the final authority.
+* Frontend sends search intent, not direct provider commands.
+* Deep Search is a user-selectable mode.
+* Disabled providers are skipped with clear reasons.
+* Forum intelligence no longer runs for every search just because FORUM_SIGNALS_ENABLED=true.
+* Old searches remain compatible and render as Normal Search with empty source metadata.
+* Run database/migrations/019_dynamic_pipeline_controls.sql before app testing.
+* Frontend lint and production build pass.
+* Backend syntax compile passes.
+* Pytest was not run because the active Python interpreter does not have pytest installed.
+
+---
+
+## Phase 21 - Frontend V2 Product Alignment, Dynamic Search Controls, and Landing Page Refresh: COMPLETED
+
+Completed:
+
+* Audited frontend V2 alignment.
+* Created FRONTEND_V2_ALIGNMENT_AUDIT.md.
+* Replaced landing page fake metrics with Discovery Pipeline Preview.
+* Updated landing page hero copy for B2B lead intelligence.
+* Cleaned header navigation labels.
+* Fixed profile form step/section mismatch.
+* Improved long chip/tag display.
+* Added Normal Search / Deep Search control to profile setup.
+* Wired preferred search_mode through profile setup into the search start payload.
+* Added Likely Pipeline Preview based on business profile fields.
+* Cleaned Discovery Settings section.
+* Updated form placeholder copy for V2 use cases.
+* Added pipeline preview to the profile confirmation step.
+* Verified pipeline visibility on progress/results pages where backend data exists.
+* Improved responsive layout and visual consistency.
+* Existing auth/search/results/export flows remain functional.
+
+Notes:
+
+* .env flags remain backend capability switches.
+* Frontend sends search intent, not direct provider commands.
+* Backend Source Router remains final authority.
+* Landing page now explains the product pipeline instead of showing fake lead counts.
+* Long profile tags now truncate visually while preserving full stored text.
+* No discovery/scoring/enrichment backend logic was changed.
+* Frontend lint and production build pass.
+
+Phase 22 â€” Backend Observability, Search Trace Logs, and Transparent Pipeline Debugging: COMPLETED
+
+Completed:
+
+* Added search_trace_events table migration and search trace columns on searches.
+* Added SearchTraceService with best-effort DB/console trace writes and summary building.
+* Added trace repository with ownership-aware reads.
+* Added redaction utility for secrets, bearer tokens, raw payloads, prompts, HTML, and long strings.
+* Added worker lifecycle and stage trace events.
+* Added capability snapshot trace.
+* Added Source Router decision trace with selected/skipped sources and classification signals.
+* Added Provider Registry selected/skipped/disabled/failure trace.
+* Added provider run success/zero-results/failure trace in Discovery V2.
+* Added normalization, raw persistence, cross-source matching, and source confidence trace counts.
+* Added enrichment, directory enrichment, website enrichment, and Playwright fallback trace events.
+* Added qualification trace counts and filter reason totals.
+* Added FitScore distribution, factor averages, common low-score factors, and all-Not-Relevant warning trace.
+* Added match reason generation trace counts.
+* Added CSV/Excel export generation trace events.
+* Added trace summary builder and secured trace API endpoints.
+* Added frontend Backend Trace panel on the results page.
+* Added print_search_trace.py CLI helper.
+* Added BACKEND_TRACE_AUDIT.md and SEARCH_TRACE_SYSTEM.md.
+* Added focused tests for redaction, trace service behavior, and source router tracing.
+* Existing search pipeline behavior remains unchanged; trace failures are non-blocking.
+
+Notes:
+
+* Env flags are stored as booleans only; secrets are not stored.
+* Provider skip reasons are persisted in trace events and trace summary.
+* This phase does not change source routing, scoring, provider behavior, Apify actor logic, or enrichment extraction logic.
+* Run database/migrations/020_search_trace_events.sql before expecting DB-backed trace events in Supabase.
+* Focused trace tests pass in backend/.venv. A broader existing export route test still expects an old Excel sheet name ("Leads") while the current workbook uses "Lead Results", "Search Summary", and "How to Use".

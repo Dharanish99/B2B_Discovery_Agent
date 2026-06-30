@@ -24,47 +24,88 @@ from services.supabase_client import get_supabase
 logger = logging.getLogger(__name__)
 
 
-def run_enrichment_v2(search_id: str) -> int:
+def run_enrichment_v2(search_id: str, search_mode: str = "normal") -> int:
     """
     V2 enrichment pass for one search.
 
     Args:
-        search_id: UUID of the search record.
+        search_id:   UUID of the search record.
+        search_mode: "normal", "deep", or "full_pipeline_test" — controls cap.
+                     Phase 25: each mode uses a separate enrichment cap.
 
     Returns:
         Count of successfully enriched leads.
 
     Never raises — errors per-lead are caught internally.
     """
-    logger.info("[enrichment_v2] Starting enrichment pass for search_id=%s", search_id)
+    logger.info("[enrichment_v2] Starting enrichment pass for search_id=%s mode=%s", search_id, search_mode)
+    trace = None
+    try:
+        from services.observability.search_trace_service import get_search_trace_service
+        trace = get_search_trace_service()
+        trace.record_event(
+            search_id=search_id,
+            stage="enrichment",
+            event_type="started",
+            status="started",
+            severity="info",
+            message="Enrichment V2 started.",
+        )
+    except Exception:
+        trace = None
 
     # ── Step 1: Run existing website enrichment (unchanged behavior) ──────────
     try:
         from services.discovery import enrichment_engine
-        enriched_count = enrichment_engine.run(search_id=search_id)
+        enriched_count = enrichment_engine.run(search_id=search_id, search_mode=search_mode)
         logger.info("[enrichment_v2] Website enrichment complete: enriched=%d", enriched_count)
     except Exception as exc:
         logger.error("[enrichment_v2] Website enrichment failed: %s", exc)
+        if trace:
+            trace.record_error(search_id, "website_enrichment", "Website enrichment failed.", exc)
         enriched_count = 0
 
     # ── Step 2: Directory enrichment from source records ──────────────────────
+    dir_enriched = 0
     try:
         from services.enrichment.directory_enrichment_service import enrich_search_leads_from_directory
         dir_enriched = enrich_search_leads_from_directory(search_id)
         logger.info("[enrichment_v2] Directory enrichment: %d leads enriched", dir_enriched)
+        if trace:
+            trace.record_counts(
+                search_id,
+                "directory_enrichment",
+                "Directory enrichment completed.",
+                counts={"directory_records_used": dir_enriched},
+            )
     except Exception as exc:
         logger.warning("[enrichment_v2] Directory enrichment failed: %s", exc)
+        if trace:
+            trace.record_warning(search_id, "directory_enrichment", "Directory enrichment failed.", metadata={"error": str(exc)[:200]})
 
     # ── Step 3: Cross-source validation on qualified leads ────────────────────
     try:
-        _run_cross_source_validation(search_id)
+        validation_count = _run_cross_source_validation(search_id)
+        if trace:
+            trace.record_counts(
+                search_id,
+                "enrichment",
+                "Enrichment V2 completed.",
+                counts={
+                    "website_enriched": enriched_count,
+                    "directory_enriched": dir_enriched,
+                    "cross_source_validated": validation_count,
+                },
+            )
     except Exception as exc:
         logger.warning("[enrichment_v2] Cross-source validation failed: %s", exc)
+        if trace:
+            trace.record_warning(search_id, "enrichment", "Cross-source validation failed.", metadata={"error": str(exc)[:200]})
 
     return enriched_count
 
 
-def _run_cross_source_validation(search_id: str) -> None:
+def _run_cross_source_validation(search_id: str) -> int:
     """
     For each raw lead with multiple sources_found, build and store
     an enrichment_summary using the cross-source validation service.
@@ -88,7 +129,7 @@ def _run_cross_source_validation(search_id: str) -> None:
         leads = result.data or []
     except Exception as exc:
         logger.warning("[enrichment_v2] Could not fetch leads for cross-source validation: %s", exc)
-        return
+        return 0
 
     for lead in leads:
         sources_found  = lead.get("sources_found") or [lead.get("source_type", "unknown")]
@@ -137,3 +178,4 @@ def _run_cross_source_validation(search_id: str) -> None:
             logger.debug("[enrichment_v2] Could not update enrichment_summary for lead %s: %s", lead["id"], exc)
 
     logger.info("[enrichment_v2] Cross-source validation complete for %d leads", len(leads))
+    return len(leads)

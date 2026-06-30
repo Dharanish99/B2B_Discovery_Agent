@@ -6,13 +6,18 @@ import Link from "next/link";
 import { useBusinessProfile } from "@/hooks/useBusinessProfile";
 import type { BusinessProfileResponse, AIProfileOutput, EnrichmentSuggestions } from "@/hooks/useBusinessProfile";
 import { supabase } from "@/lib/supabase";
-import { createSearch } from "@/lib/api/searches";
+import { createSearch, type SearchMode, type ProviderMode } from "@/lib/api/searches";
+
+type PreviewIntent = "local_service_business" | "b2b_supplier_or_manufacturer" | "startup_discovery" | "market_signal_discovery" | "mixed";
+
+// Phase 23: Full Pipeline Test Mode — dev-only option controlled by env var
+const ENABLE_FULL_PIPELINE_TEST = process.env.NEXT_PUBLIC_ENABLE_FULL_PIPELINE_TEST_MODE === "true";
 
 function AppBrand() {
   return (
     <div className="flex items-center gap-3">
       <span className="brand-mark">bd</span>
-      <span className="text-sm font-black uppercase tracking-[0.16em] text-[#253237]/64">Discovery Engine</span>
+      <span className="text-sm font-black uppercase tracking-[0.16em] text-[#253237]/70">Discovery Engine</span>
     </div>
   );
 }
@@ -29,7 +34,121 @@ function LoadingDots({ light = false }: { light?: boolean }) {
 
 function TagChip({ label, variant = "default" }: { label: string; variant?: "default" | "keyword" | "excluded" | "added" }) {
   const className = variant === "excluded" ? "chip-muted line-through" : "chip";
-  return <span className={className}>{label}</span>;
+  return <span className={`${className} max-w-full sm:max-w-[18rem]`} title={label}><span className="min-w-0 truncate">{label}</span></span>;
+}
+
+const LOCAL_TERMS = ["clinic", "hospital", "doctor", "dentist", "salon", "spa", "restaurant", "agency", "local", "shop", "lab"];
+const SUPPLIER_TERMS = ["supplier", "manufacturer", "manufacturing", "factory", "industrial", "vendor", "packaging", "cnc", "fabrication", "automotive", "component", "machinery"];
+const STARTUP_TERMS = ["startup", "saas", "fintech", "ai startup", "mvp", "venture", "founder", "product engineering"];
+const SIGNAL_TERMS = ["forum", "market demand", "asking for", "complaint", "pain point", "looking for"];
+
+function inferIntent(ai: AIProfileOutput | null, profile: BusinessProfileResponse | null): PreviewIntent {
+  const text = [
+    ai?.business_type,
+    ai?.ideal_client_summary,
+    ...(ai?.services_offered ?? profile?.services ?? []),
+    ...(ai?.target_customer_types ?? profile?.target_client_types ?? []),
+    ...(ai?.target_industries ?? profile?.target_industries ?? []),
+    ...(ai?.suggested_keywords ?? []),
+  ].filter(Boolean).join(" ").toLowerCase();
+  const hits = (terms: string[]) => terms.filter((term) => text.includes(term)).length;
+  const scores: Array<[PreviewIntent, number]> = [
+    ["market_signal_discovery", hits(SIGNAL_TERMS)],
+    ["startup_discovery", hits(STARTUP_TERMS)],
+    ["b2b_supplier_or_manufacturer", hits(SUPPLIER_TERMS)],
+    ["local_service_business", hits(LOCAL_TERMS)],
+  ];
+  const [intent, score] = scores.sort((a, b) => b[1] - a[1])[0];
+  return score > 0 ? intent : "mixed";
+}
+
+function PipelinePreview({ intent, mode }: { intent: PreviewIntent; mode: SearchMode }) {
+  const config: Record<PreviewIntent, { label: string; sources: string[]; skipped: string[]; note?: string }> = {
+    local_service_business: {
+      label: "Local service businesses",
+      sources: ["Google Places", "Tavily", "JustDial if enabled"],
+      skipped: ["IndiaMART", "Startup sources"],
+    },
+    b2b_supplier_or_manufacturer: {
+      label: "B2B suppliers / manufacturers",
+      sources: ["Google Places", "Tavily", "IndiaMART if enabled"],
+      skipped: ["JustDial unless local supplier terms exist", "Startup sources"],
+    },
+    startup_discovery: {
+      label: "Startup discovery",
+      sources: ["Tavily", "Tracxn / Startup India if configured", "Website enrichment"],
+      skipped: ["JustDial", "IndiaMART unless manufacturing startup"],
+    },
+    market_signal_discovery: {
+      label: "Market signals",
+      sources: ["Forum intelligence", "Tavily forum search"],
+      skipped: ["Directory leads by default"],
+      note: "Forum signals are market insights, not verified leads.",
+    },
+    mixed: {
+      label: "Mixed intent",
+      sources: ["Google Places", "Tavily", "Router-selected specialist sources"],
+      skipped: ["Sources that do not match the final profile"],
+    },
+  };
+  const current = config[intent];
+
+  if (mode === "full_pipeline_test") {
+    return (
+      <section className="panel-soft p-5 sm:p-6">
+        <div className="flex flex-col justify-between gap-3 border-b border-amber-300/50 pb-4 sm:flex-row sm:items-start">
+          <div>
+            <p className="text-xs font-black uppercase tracking-[0.2em] text-amber-700">Full Pipeline Test</p>
+            <h2 className="mt-1 text-xl font-black tracking-[-0.04em] text-[#253237]">All enabled providers</h2>
+            <p className="mt-2 text-sm leading-6 text-[#253237]/65">Dynamic source routing is bypassed. Every configured provider runs and records detailed trace events.</p>
+          </div>
+          <span className="chip bg-amber-100 text-amber-700">Dev Only</span>
+        </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <p className="mb-2 text-xs font-black uppercase tracking-[0.14em] text-[#253237]/45">Attempted sources</p>
+            <div className="flex flex-wrap gap-2">
+              {["Google Places", "Tavily", "JustDial (if enabled)", "IndiaMART (if enabled)", "Startup sources (if enabled)", "Forum signals (if enabled)"].map((s) => (
+                <span key={s} className="chip">{s}</span>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="mb-2 text-xs font-black uppercase tracking-[0.14em] text-[#253237]/45">Skipped if not configured</p>
+            <div className="flex flex-wrap gap-2">
+              {["Missing API keys", "Disabled feature flags"].map((s) => (
+                <span key={s} className="chip-muted">{s}</span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="panel-soft p-5 sm:p-6">
+      <div className="flex flex-col justify-between gap-3 border-b border-[#769FCD]/35 pb-4 sm:flex-row sm:items-start">
+        <div>
+          <p className="text-xs font-black uppercase tracking-[0.2em] text-[#253237]/60">Likely pipeline</p>
+          <h2 className="mt-1 text-xl font-black tracking-[-0.04em] text-[#253237]">{current.label}</h2>
+          <p className="mt-2 text-sm leading-6 text-[#253237]/65">Backend Source Router confirms the final selected and skipped sources after search creation.</p>
+        </div>
+        <span className="chip">{mode === "deep" ? "Deep Search" : "Normal Search"}</span>
+      </div>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div>
+          <p className="mb-2 text-xs font-black uppercase tracking-[0.14em] text-[#253237]/45">Likely sources</p>
+          <div className="flex flex-wrap gap-2">{current.sources.map((source) => <span key={source} className="chip">{source}</span>)}</div>
+        </div>
+        <div>
+          <p className="mb-2 text-xs font-black uppercase tracking-[0.14em] text-[#253237]/45">Usually skipped</p>
+          <div className="flex flex-wrap gap-2">{current.skipped.map((source) => <span key={source} className="chip-muted">{source}</span>)}</div>
+        </div>
+      </div>
+      {current.note && <p className="mt-4 text-xs font-semibold text-[#253237]/55">{current.note}</p>}
+    </section>
+  );
 }
 
 function SkeletonCard() {
@@ -115,13 +234,13 @@ function EnrichmentPanel({
     <div className="panel p-5 sm:p-6">
       <div className="flex flex-col gap-3 border-b border-[#769FCD]/35 pb-5 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <p className="text-xs font-black uppercase tracking-[0.2em] text-[#253237]/45">Profile enrichment</p>
+          <p className="text-xs font-black uppercase tracking-[0.2em] text-[#253237]/60">Profile enrichment</p>
           <h2 className="mt-1 text-xl font-black tracking-[-0.04em] text-[#253237]">AI additions applied</h2>
-          <p className="mt-2 text-sm leading-6 text-[#253237]/62">
+          <p className="mt-2 text-sm leading-6 text-[#253237]/70">
             Review the extra targeting intelligence and keep only what matches your intent.
           </p>
         </div>
-        <div className="text-xs font-black uppercase tracking-[0.16em] text-[#253237]/55">
+        <div className="text-xs font-black uppercase tracking-[0.16em] text-[#253237]/60">
           {saving && "Saving"}
           {saved && "Saved"}
         </div>
@@ -186,7 +305,7 @@ function EnrichmentSection({
       <div className="mb-3 flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-black text-[#253237]">{title}</p>
-          <p className="mt-1 text-xs font-semibold text-[#253237]/50">{note}</p>
+          <p className="mt-1 text-xs font-semibold text-[#253237]/60">{note}</p>
         </div>
         <button
           id={id}
@@ -210,7 +329,7 @@ function EnrichmentSection({
 function InfoBlock({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="mb-2 text-xs font-black uppercase tracking-[0.2em] text-[#253237]/45">{title}</p>
+      <p className="mb-2 text-xs font-black uppercase tracking-[0.2em] text-[#253237]/60">{title}</p>
       {children}
     </div>
   );
@@ -226,6 +345,7 @@ export default function ProfilePreviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [startingSearch, setStartingSearch] = useState(false);
+  const [searchMode, setSearchMode] = useState<SearchMode>("normal");
   const [enrichmentSuggestions, setEnrichmentSuggestions] = useState<EnrichmentSuggestions | null>(null);
 
   useEffect(() => {
@@ -236,6 +356,10 @@ export default function ProfilePreviewPage() {
       if (stored) {
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setEnrichmentSuggestions(JSON.parse(stored));
+      }
+      const preferredMode = sessionStorage.getItem("preferred_search_mode");
+      if (preferredMode === "normal" || preferredMode === "deep") {
+        setSearchMode(preferredMode);
       }
     } catch {
       // sessionStorage not available or parse failed — no enrichment panel shown
@@ -261,7 +385,12 @@ export default function ProfilePreviewPage() {
     setStartingSearch(true);
     setError(null);
     try {
-      const result = await createSearch({ business_profile_id: profileId });
+      const providerMode: ProviderMode = searchMode === "full_pipeline_test" ? "all_enabled" : "auto";
+      const result = await createSearch({
+        business_profile_id: profileId,
+        search_mode: searchMode,
+        provider_mode: providerMode,
+      });
       sessionStorage.removeItem(`enrichment_${profileId}`);
       router.push(`/searches/${result.search_id}/progress`);
     } catch (err: unknown) {
@@ -277,7 +406,7 @@ export default function ProfilePreviewPage() {
       <header className="app-header">
         <div className="mx-auto flex h-20 max-w-4xl items-center justify-between px-4 sm:px-6">
           <AppBrand />
-          <button onClick={handleSignOut} className="rounded-full px-4 py-2 text-sm font-bold text-[#253237]/62 hover:bg-[#769FCD]/18 hover:text-[#253237]">
+          <button onClick={handleSignOut} className="rounded-full px-4 py-2 text-sm font-bold text-[#253237]/70 hover:bg-[#769FCD]/18 hover:text-[#253237]">
             Sign out
           </button>
         </div>
@@ -290,7 +419,7 @@ export default function ProfilePreviewPage() {
             <h1 className="mt-5 text-4xl font-black leading-tight tracking-[-0.065em] text-[#253237] sm:text-5xl">
               {loading ? "Building your profile" : profile?.business_name ?? "Your discovery profile"}
             </h1>
-            <p className="mt-3 max-w-2xl text-sm leading-7 text-[#253237]/65">
+            <p className="mt-3 max-w-2xl text-sm leading-7 text-[#253237]/70">
               Review the generated discovery profile before starting lead discovery.
             </p>
           </div>
@@ -319,7 +448,7 @@ export default function ProfilePreviewPage() {
               <section className="panel p-5 sm:p-6">
                 <div className="mb-6 flex flex-col gap-3 border-b border-[#769FCD]/35 pb-5 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <p className="text-xs font-black uppercase tracking-[0.2em] text-[#253237]/45">Generated profile</p>
+                    <p className="text-xs font-black uppercase tracking-[0.2em] text-[#253237]/60">Generated profile</p>
                     <h2 className="mt-1 text-2xl font-black tracking-[-0.05em] text-[#253237]">AI Discovery Profile</h2>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -377,10 +506,72 @@ export default function ProfilePreviewPage() {
 
             {profile?.market_insight && (
               <section className="panel-soft p-5 sm:p-6">
-                <p className="text-xs font-black uppercase tracking-[0.2em] text-[#253237]/45">Market insight</p>
+                <p className="text-xs font-black uppercase tracking-[0.2em] text-[#253237]/60">Market insight</p>
                 <p className="mt-3 text-sm leading-7 text-[#253237]/72">{profile.market_insight}</p>
               </section>
             )}
+
+            <PipelinePreview intent={inferIntent(ai, profile)} mode={searchMode} />
+
+            <section className="panel-soft p-4 sm:p-5">
+              <p className="text-xs font-black uppercase tracking-[0.18em] text-[#253237]/60">Search mode</p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {([
+                  ["normal", "Normal Search", "Balanced discovery from the most relevant sources."],
+                  ["deep", "Deep Search", "Adds extra validation depth when enabled by backend capabilities."],
+                ] as const).map(([mode, label, note]) => {
+                  const active = searchMode === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setSearchMode(mode)}
+                      className={`rounded-2xl border p-4 text-left transition-colors ${active ? "border-[#253237] bg-[#253237] text-[#F7FBFC]" : "border-[#769FCD]/40 bg-[#F7FBFC]/70 text-[#253237] hover:border-[#769FCD]"}`}
+                      aria-pressed={active}
+                    >
+                      <span className="block text-sm font-black">{label}</span>
+                      <span className={`mt-1 block text-xs font-semibold leading-5 ${active ? "text-[#F7FBFC]/72" : "text-[#253237]/60"}`}>{note}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Phase 23: Full Pipeline Test Mode — visible only when ENABLE_FULL_PIPELINE_TEST=true */}
+              {ENABLE_FULL_PIPELINE_TEST && (
+                <div className="mt-3">
+                  <button
+                    id="full-pipeline-test-button"
+                    type="button"
+                    onClick={() => setSearchMode("full_pipeline_test")}
+                    className={`w-full rounded-2xl border p-4 text-left transition-colors ${
+                      searchMode === "full_pipeline_test"
+                        ? "border-amber-500 bg-amber-500/10 text-[#253237]"
+                        : "border-amber-400/40 bg-[#F7FBFC]/70 text-[#253237] hover:border-amber-400"
+                    }`}
+                    aria-pressed={searchMode === "full_pipeline_test"}
+                  >
+                    <span className="flex items-center gap-2 text-sm font-black">
+                      <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black uppercase tracking-widest text-amber-700">Dev Only</span>
+                      Full Pipeline Test
+                    </span>
+                    <span className="mt-1 block text-xs font-semibold leading-5 text-[#253237]/60">
+                      Runs every enabled provider. May consume Apify/API credits.
+                    </span>
+                  </button>
+
+                  {searchMode === "full_pipeline_test" && (
+                    <div className="mt-3 rounded-2xl border border-amber-400/50 bg-amber-50 p-4">
+                      <p className="text-xs font-black uppercase tracking-[0.15em] text-amber-700">⚡ Full Pipeline Test Mode Active</p>
+                      <p className="mt-2 text-xs leading-5 text-amber-800/80">
+                        All enabled + configured providers will run (Google Places, Tavily, JustDial, IndiaMART, Startup sources, Forum signals).
+                        Skipped providers will appear in the Backend Trace panel after the search completes.
+                        This mode is protected by <code className="font-mono">ALLOW_FULL_PIPELINE_TEST_MODE=true</code> on the backend.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
 
             <div className="grid gap-3 pt-2 sm:grid-cols-[1fr_12rem]">
               <button id="start-discovery-button" onClick={handleStartDiscovery} disabled={startingSearch} className="btn-primary px-6 py-4 text-base">

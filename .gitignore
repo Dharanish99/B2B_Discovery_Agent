@@ -33,23 +33,33 @@ out/
 next-env.d.ts
 
 # ─── Environment / Secrets ────────────────────────────────────────────────────
-.env
-.env.local
-.env.*.local
-.env.production
-.env.staging
-# Keep examples committed:
-!.env.example
-!.env.local.example
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env*.example
 
 # ─── Reports / Exports ────────────────────────────────────────────────────────
-reports/*.csv
-reports/*.xlsx
-reports/*.pdf
-reports/*.json
+/reports/*
+!/reports/.gitkeep
 
-# ─── Local browser / repository data ─────────────────────────────────────────
-repositories/
+# ─── Local browser / repository / service runtime data ────────────────────────
+/repositories/*
+!/repositories/.gitkeep
+/services/*
+!/services/.gitkeep
+
+# ─── Playwright / Scraper / Automation Output ─────────────────────────────────
+playwright-report/
+test-results/
+blob-report/
+apify_storage/
+storage_state.json
+
+# ─── Databases / Local Cache ──────────────────────────────────────────────────
+*.sqlite
+*.sqlite3
+*.db
+!database/seed*.sql
 
 # ─── OS / Editor ──────────────────────────────────────────────────────────────
 .DS_Store

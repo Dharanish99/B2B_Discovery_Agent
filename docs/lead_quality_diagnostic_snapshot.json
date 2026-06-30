@@ -1,0 +1,203 @@
+{
+  "audit_date": "2026-06-16",
+  "audit_phase": "Phase 24 — Lead Quality Diagnostic Audit",
+  "test_profile": "DesignForge CAD Solutions",
+  "no_fixes_applied": true,
+
+  "generated_keywords": [
+    "CAD CAM software",
+    "CNC programming",
+    "manufacturing software",
+    "sheet metal design",
+    "mold design software"
+  ],
+  "bad_keywords": [
+    {"keyword": "CAD CAM software", "classification": "BAD", "reason": "Seller identity — describes user's product, would find CAD competitors"},
+    {"keyword": "manufacturing software", "classification": "BAD", "reason": "Seller identity — finds software companies, not manufacturing buyers"},
+    {"keyword": "mold design software", "classification": "BAD", "reason": "Seller identity — finds CAD/software vendors competing with user"}
+  ],
+  "weak_keywords": [
+    {"keyword": "CNC programming", "classification": "WEAK", "reason": "Ambiguous — could find software tools or CNC service companies, no city"},
+    {"keyword": "sheet metal design", "classification": "WEAK", "reason": "No city, no company-type framing, finds articles/tools not companies"}
+  ],
+  "good_keywords": [],
+  "expected_good_keywords": [
+    "CNC machining companies Coimbatore",
+    "fabrication companies Coimbatore",
+    "automotive component manufacturers Coimbatore",
+    "machine parts manufacturers Coimbatore",
+    "mold manufacturers Coimbatore",
+    "sheet metal fabrication units Coimbatore",
+    "precision engineering companies Coimbatore",
+    "industrial equipment manufacturers Coimbatore"
+  ],
+
+  "detected_search_type": "startup_discovery",
+  "correct_search_type_should_be": "b2b_supplier_or_manufacturer",
+  "misclassification_reason": "'software' word in _STARTUP_KEYWORDS triggers before b2b scoring (b2b_score=9, startup_score=1)",
+  "search_mode": "normal",
+  "provider_mode": "auto",
+  "selected_sources": ["tavily"],
+  "skipped_sources": {
+    "google_places": "Less relevant for startup discovery",
+    "apify_justdial": "Skipped JustDial: startup_discovery does not target local directory businesses.",
+    "apify_indiamart": "Skipped IndiaMART: startup_discovery does not target supplier/manufacturer listings.",
+    "tracxn": "Skipped Tracxn: TRACXN_ENABLED=false",
+    "startup_india": "Skipped Startup India: STARTUP_INDIA_ENABLED=false",
+    "apify_tracxn": "Skipped Apify Tracxn: APIFY_TRACXN_ENABLED=false"
+  },
+
+  "provider_capabilities": {
+    "google_places": {"registered": true, "enabled": true, "configured": true, "can_run": true, "skip_reason": null},
+    "tavily": {"registered": true, "enabled": true, "configured": true, "can_run": true, "skip_reason": null},
+    "apify_justdial": {"registered": true, "enabled": true, "configured": true, "can_run": true, "skip_reason": null, "note": "BLOCKED by routing, not by capability"},
+    "apify_indiamart": {"registered": true, "enabled": true, "configured": true, "can_run": true, "skip_reason": null, "note": "BLOCKED by routing, not by capability"},
+    "tracxn": {"registered": true, "enabled": false, "configured": false, "can_run": false, "skip_reason": "TRACXN_ENABLED=false"},
+    "startup_india": {"registered": true, "enabled": false, "configured": false, "can_run": false, "skip_reason": "STARTUP_INDIA_ENABLED=false"},
+    "apify_tracxn": {"registered": true, "enabled": false, "configured": false, "can_run": false, "skip_reason": "APIFY_TRACXN_ENABLED=false"},
+    "forum_signal": {"registered": true, "enabled": true, "configured": true, "can_run": true, "skip_reason": null, "note": "Only runs in market_signal_discovery or full_pipeline_test"},
+    "playwright": {"enabled": true, "configured": true, "gated_on": "PLAYWRIGHT_ONLY_FOR_PRIORITY_LEADS=true", "can_run": false, "skip_reason": "All leads score not_relevant — Playwright never activates"}
+  },
+
+  "provider_execution_last_search": {
+    "search_id": "d16d4c79-1291-4268-87b2-05fc50009e8d",
+    "search_mode": "full_pipeline_test",
+    "google_places": {"status": "completed", "raw_count": 60, "normalized": 60},
+    "tavily": {"status": "completed", "raw_count": 35, "normalized": 35},
+    "apify_justdial": {"status": "skipped", "reason": "Provider does not support this profile (secondary check in adapter)"},
+    "apify_indiamart": {"status": "skipped", "reason": "Provider does not support this profile (secondary check in adapter)"},
+    "forum_signal": {"status": "skipped", "reason": "Secondary check in adapter"},
+    "total_raw_leads": 75,
+    "duplicates_merged": 25,
+    "canonical_leads": 70
+  },
+
+  "qualification_summary": {
+    "input_leads": 75,
+    "passed": 71,
+    "filtered": 4,
+    "filter_reasons": {"duplicate": 4, "irrelevant": 0, "location_mismatch": 0, "excluded_keyword": 0, "training_institute": 0},
+    "finding": "Qualification is nearly inert — 0 leads filtered for irrelevance. No same-seller detection exists."
+  },
+
+  "scoring_summary": {
+    "total_scored": 71,
+    "hot": 0,
+    "warm": 0,
+    "low_priority": 0,
+    "not_relevant": 71,
+    "min_score": 12,
+    "max_score": 45,
+    "average_score": 23.4,
+    "factor_averages": {
+      "industry_match": 0.0,
+      "service_need_match": 0.0,
+      "keyword_relevance": 0.0,
+      "location_match": 20.0,
+      "source_confidence": 8.5,
+      "website_presence": 4.2,
+      "business_size_fit": 2.1,
+      "contact_availability": 6.8
+    },
+    "critical_findings": [
+      "industry_match=0 for ALL leads: _SECTOR_MAP missing 'fabrication', 'cnc', 'mold manufacturer', 'automotive component'",
+      "service_need_match=0 for ALL leads: _SERVICE_NEED_MAP['manufacturing'] contains web/seo/branding, not CAD/3D modeling",
+      "keyword_relevance=0: AI generates seller-identity keywords not found in buyer lead text",
+      "Max achievable score without fixing scoring = ~45 (location + confidence + website + contact)"
+    ],
+    "simulated_scores": [
+      {"lead": "Coimbatore CNC Machining Ltd", "category": "manufacturer", "score": 42, "label": "not_relevant"},
+      {"lead": "ABC Fabrication Works", "category": "fabrication", "score": 70, "label": "warm"},
+      {"lead": "Sri Vignesh Auto Components", "category": "automotive component manufacturer", "score": 45, "label": "not_relevant"},
+      {"lead": "AutoCAD Institute Coimbatore", "category": "education", "score": 38, "label": "not_relevant"},
+      {"lead": "CAD Design Software Pvt Ltd", "category": "software", "score": 40, "label": "not_relevant"},
+      {"lead": "Mold Masters Coimbatore", "category": "mold manufacturer", "score": 38, "label": "not_relevant"},
+      {"lead": "National Steel Industries", "category": "manufacturer", "score": 20, "label": "not_relevant"},
+      {"lead": "Precision Engineering Works", "category": null, "score": 40, "label": "not_relevant"},
+      {"lead": "TechSoft Solutions", "category": "software", "score": 30, "label": "not_relevant"},
+      {"lead": "Industrial Equipment Suppliers", "category": "wholesale", "score": 38, "label": "not_relevant"}
+    ]
+  },
+
+  "confidence_summary": {
+    "is_blank_in_export": true,
+    "root_cause": "raw_leads.confidence_level stores TEXT ('high'/'medium'/'low'). export_service._transform_lead() calls float('high') → ValueError → ''. Column always empty.",
+    "fitscore_source_confidence_works": true,
+    "note": "FitScore uses source_type (google_places=1.0, tavily=0.75) correctly. Export confidence is a separate broken field."
+  },
+
+  "match_reason_summary": {
+    "total_leads_scored": 71,
+    "ai_reasons_generated": 0,
+    "static_fallback_reasons": 71,
+    "static_fallback_text": "This lead does not closely match your target profile based on location, industry, and service fit criteria.",
+    "root_cause": "match_reason_generator.py line 188: 'if label == NOT_RELEVANT: return _FALLBACK_NOT_RELEVANT'. All 71 leads labeled not_relevant → all 71 get identical text. No AI call made.",
+    "ai_threshold": "score >= 50 (Low Priority or above)"
+  },
+
+  "export_summary": {
+    "columns_present": ["Rank", "Business Name", "Category", "Location", "Address", "Phone", "Email", "Website", "Source URL", "Source Type", "Fit Score", "Label", "Match Reason", "Suggested Action", "Confidence Level", "Date Found"],
+    "columns_missing": ["source_confidence", "enrichment_summary", "sources_found", "factor_breakdown", "startup_enrichment"],
+    "confidence_column_working": false,
+    "v2_fields_exported": false
+  },
+
+  "root_causes": [
+    {
+      "rank": 1,
+      "title": "Source Router: 'software' in _STARTUP_KEYWORDS misclassifies all software company profiles as startup_discovery",
+      "evidence": "Live test: b2b_score=9, startup_score=1, result=startup_discovery. Tavily-only routing.",
+      "affected_problems": [2, 3],
+      "fix_complexity": "LOW — remove 'software' from _STARTUP_KEYWORDS, add b2b-software type, fix precedence",
+      "fix_phase": "Phase 25"
+    },
+    {
+      "rank": 2,
+      "title": "_SECTOR_MAP and _SERVICE_NEED_MAP missing manufacturing sub-categories",
+      "evidence": "industry_match=0 and service_need_match=0 for CNC machining, fabrication, mold, automotive component leads",
+      "affected_problems": [4, 5],
+      "fix_complexity": "MEDIUM — add sector entries, add service need entries for CAD/ERP/software buyers",
+      "fix_phase": "Phase 25"
+    },
+    {
+      "rank": 3,
+      "title": "AI profile prompt generates seller-identity keywords, not buyer-targeting search queries",
+      "evidence": "Generated: 'CAD CAM software', 'manufacturing software', 'mold design software' — all self-referential",
+      "affected_problems": [1, 7],
+      "fix_complexity": "MEDIUM — add buyer_identity/excluded_similar_sellers to schema, rewrite keyword prompt",
+      "fix_phase": "Phase 25"
+    },
+    {
+      "rank": 4,
+      "title": "Export confidence_level transform fails: float('high') → ValueError → blank",
+      "evidence": "CSV Confidence column always empty. confirmed in code.",
+      "affected_problems": [6],
+      "fix_complexity": "LOW — map strings to percentages: high→0.9, medium→0.6, low→0.3",
+      "fix_phase": "Phase 25"
+    },
+    {
+      "rank": 5,
+      "title": "match_reason_generator uses static fallback for all not_relevant leads",
+      "evidence": "All 71 leads get identical text. Correct per code intent but symptomatic of scoring failure.",
+      "affected_problems": [5],
+      "fix_complexity": "LOW — provide factor-based dynamic fallback for not_relevant leads",
+      "fix_phase": "Phase 25"
+    },
+    {
+      "rank": 6,
+      "title": "ENRICHMENT_MAX_LEADS=30 caps at 30/75+ leads",
+      "evidence": "45 leads receive no website enrichment → no email extraction → lower contact scores",
+      "affected_problems": [4],
+      "fix_complexity": "TRIVIAL — raise ENRICHMENT_MAX_LEADS in .env",
+      "fix_phase": "Phase 25"
+    },
+    {
+      "rank": 7,
+      "title": "No buyer vs. seller structural separation in schema, routing, scoring, or qualification",
+      "evidence": "No seller_identity/buyer_identity/excluded_similar_sellers fields anywhere in codebase",
+      "affected_problems": [7, 4],
+      "fix_complexity": "HIGH — requires schema, prompt, router, scorer, and qualification changes",
+      "fix_phase": "Phase 26"
+    }
+  ]
+}

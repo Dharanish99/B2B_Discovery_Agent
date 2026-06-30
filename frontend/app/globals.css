@@ -204,9 +204,9 @@
 
   .ui-input {
     width: 100%;
-    border-radius: 0.95rem;
-    border: 1px solid color-mix(in srgb, #769FCD 48%, transparent);
-    background: color-mix(in srgb, #F7FBFC 90%, #769FCD 10%);
+    border-radius: 0.75rem;
+    border: 1px solid color-mix(in srgb, #769FCD 80%, transparent);
+    background: #F7FBFC;
     color: #253237;
     padding: 0.75rem 0.95rem;
     font-size: 0.93rem;
@@ -214,14 +214,24 @@
   }
 
   .ui-input::placeholder {
-    color: color-mix(in srgb, #253237 42%, transparent);
+    color: color-mix(in srgb, #253237 45%, transparent);
+  }
+
+  .ui-input:hover:not(:disabled) {
+    border-color: #769FCD;
   }
 
   .ui-input:focus {
     outline: none;
     border-color: #769FCD;
-    box-shadow: 0 0 0 4px color-mix(in srgb, #769FCD 23%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, #769FCD 40%, transparent);
     background: #F7FBFC;
+  }
+
+  .ui-input:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    background: color-mix(in srgb, #F7FBFC 90%, #253237 10%);
   }
 
   .btn-primary {
@@ -274,6 +284,8 @@
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
+    max-width: min(100%, 18rem);
+    min-width: 0;
     border-radius: 999px;
     border: 1px solid color-mix(in srgb, #769FCD 55%, transparent);
     background: color-mix(in srgb, #769FCD 18%, #F7FBFC);
@@ -281,12 +293,15 @@
     padding: 0.32rem 0.7rem;
     font-size: 0.75rem;
     font-weight: 700;
+    overflow: hidden;
   }
 
   .chip-muted {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
+    max-width: min(100%, 18rem);
+    min-width: 0;
     border-radius: 999px;
     border: 1px solid color-mix(in srgb, #253237 16%, transparent);
     background: color-mix(in srgb, #F7FBFC 74%, #769FCD 26%);
@@ -294,6 +309,7 @@
     padding: 0.32rem 0.7rem;
     font-size: 0.75rem;
     font-weight: 700;
+    overflow: hidden;
   }
 
   .alert-box {

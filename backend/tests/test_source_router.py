@@ -113,3 +113,90 @@ def test_decision_has_search_type_field(router, monkeypatch):
     finally:
         if original_get:
             sr_module.__dict__["get_settings"] = original_get
+
+
+def test_local_service_selects_justdial_when_available(router, monkeypatch):
+    from unittest.mock import MagicMock
+    mock_settings = MagicMock()
+    mock_settings.APIFY_ENABLED = True
+    mock_settings.APIFY_TOKEN = "token"
+    mock_settings.APIFY_JUSTDIAL_ENABLED = True
+    mock_settings.APIFY_INDIAMART_ENABLED = True
+    mock_settings.DEEP_SEARCH_ENABLED = True
+    mock_settings.FORUM_SIGNALS_ENABLED = False
+    mock_settings.STARTUP_SOURCES_ENABLED = False
+
+    monkeypatch.setattr("config.settings.get_settings", lambda: mock_settings)
+
+    profile = {"target_customer_types": ["dental clinics", "skin clinics"]}
+    decision = router.select_sources(profile, search_mode="normal")
+
+    assert decision.search_type == "local_service_business"
+    assert ST.APIFY_JUSTDIAL in decision.primary_sources
+    assert ST.APIFY_INDIAMART not in decision.primary_sources + decision.secondary_sources
+
+
+def test_supplier_selects_indiamart_not_all_sources(router, monkeypatch):
+    from unittest.mock import MagicMock
+    mock_settings = MagicMock()
+    mock_settings.APIFY_ENABLED = True
+    mock_settings.APIFY_TOKEN = "token"
+    mock_settings.APIFY_JUSTDIAL_ENABLED = True
+    mock_settings.APIFY_INDIAMART_ENABLED = True
+    mock_settings.DEEP_SEARCH_ENABLED = True
+    mock_settings.FORUM_SIGNALS_ENABLED = False
+    mock_settings.STARTUP_SOURCES_ENABLED = False
+
+    monkeypatch.setattr("config.settings.get_settings", lambda: mock_settings)
+
+    profile = {"target_industries": ["packaging suppliers", "corrugated box manufacturers"]}
+    decision = router.select_sources(profile, search_mode="normal")
+
+    assert decision.search_type == "b2b_supplier_or_manufacturer"
+    assert ST.APIFY_INDIAMART in decision.primary_sources
+    assert ST.APIFY_JUSTDIAL not in decision.primary_sources
+
+
+def test_startup_skips_local_directories_by_default(router, monkeypatch):
+    from unittest.mock import MagicMock
+    mock_settings = MagicMock()
+    mock_settings.APIFY_ENABLED = True
+    mock_settings.APIFY_TOKEN = "token"
+    mock_settings.APIFY_JUSTDIAL_ENABLED = True
+    mock_settings.APIFY_INDIAMART_ENABLED = True
+    mock_settings.DEEP_SEARCH_ENABLED = True
+    mock_settings.FORUM_SIGNALS_ENABLED = False
+    mock_settings.STARTUP_SOURCES_ENABLED = True
+    mock_settings.TRACXN_ENABLED = False
+    mock_settings.STARTUP_INDIA_ENABLED = False
+    mock_settings.APIFY_TRACXN_ENABLED = False
+
+    monkeypatch.setattr("config.settings.get_settings", lambda: mock_settings)
+
+    profile = {"target_industries": ["AI startups", "SaaS startups", "fintech startups"]}
+    decision = router.select_sources(profile, search_mode="normal")
+    active = decision.primary_sources + decision.secondary_sources
+
+    assert decision.search_type == "startup_discovery"
+    assert ST.APIFY_JUSTDIAL not in active
+    assert ST.APIFY_INDIAMART not in active
+
+
+def test_disabled_feature_appears_in_skipped_sources(router, monkeypatch):
+    from unittest.mock import MagicMock
+    mock_settings = MagicMock()
+    mock_settings.APIFY_ENABLED = True
+    mock_settings.APIFY_TOKEN = "token"
+    mock_settings.APIFY_JUSTDIAL_ENABLED = False
+    mock_settings.APIFY_INDIAMART_ENABLED = False
+    mock_settings.DEEP_SEARCH_ENABLED = False
+    mock_settings.FORUM_SIGNALS_ENABLED = False
+    mock_settings.STARTUP_SOURCES_ENABLED = False
+
+    monkeypatch.setattr("config.settings.get_settings", lambda: mock_settings)
+
+    profile = {"target_customer_types": ["dental clinics"]}
+    decision = router.select_sources(profile, search_mode="normal")
+
+    assert ST.APIFY_JUSTDIAL in decision.skipped_sources
+    assert "APIFY_JUSTDIAL_ENABLED=false" in decision.skipped_sources[ST.APIFY_JUSTDIAL]

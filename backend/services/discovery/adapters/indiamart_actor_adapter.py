@@ -9,14 +9,14 @@ Backup actors: codingfrontend/indiamart-search-scraper
                scrapeai/indiamart-product-scraper
                jungle_synthesizer/indiamart-scraper
 
-Input/output schema status: NOT validated with live token.
+Input/output schema status: validated with live token.
 See docs/source_samples/indiamart_sample_input.json.
 
 Use case: B2B supplier / manufacturer / wholesaler / distributor / exporter discovery in India.
 NOT suitable for: clinics, salons, restaurants, gyms, schools, or local service businesses.
 
 Phase 14 additions over Phase 12:
-  - 3 configurable input modes: query_city / search_queries / search_url
+  - Validated actor input schema: queries / category / location / maxResultsPerQuery
   - build_indiamart_queries() helper: B2B-focused query generation
   - Extended field variant lists (20+ new keys)
   - List phone/products handling with normalized_payload preservation
@@ -58,6 +58,26 @@ _NON_SUPPLIER_TERMS = frozenset({
     "interior design", "real estate", "property",
 })
 
+# Phase 26: Keywords that describe what a seller sells, not what their BUYERS do.
+# These must never appear as IndiaMART search queries because they return competitors
+# or software companies, not the manufacturing buyer companies we want to discover.
+_SELLER_SOFTWARE_TERMS = frozenset({
+    "cad software", "cam software", "cad cam", "cadcam",
+    "2d drafting software", "3d modeling software", "3d cad",
+    "cad tool", "cad platform", "cad solution",
+    "design software", "engineering software", "manufacturing software",
+    "erp software", "plm software", "bom software",
+    "mold design software", "die design software", "sheet metal software",
+    "cnc programming software", "cam programming",
+    "solidworks", "autocad", "catia", "nx cad", "creo", "inventor",
+    "design automation", "drawing automation",
+    "saas", "software as a service", "cloud software",
+    "app development", "web development", "digital transformation",
+    "cadd", "cad training", "autocad training", "solidworks training",
+    "design course", "engineering course",
+    "reseller", "authorized reseller", "dealer", "distributor of software",
+})
+
 
 class IndiaMARTActorAdapter(ApifyActorAdapter):
     """
@@ -93,20 +113,23 @@ class IndiaMARTActorAdapter(ApifyActorAdapter):
         """
         Build IndiaMART actor input from the business profile.
 
-        Reads APIFY_INDIAMART_INPUT_MODE to determine the input structure:
-          - query_city      → {query, city, maxItems}
-          - search_queries  → {searchQueries: [...], location, maxResultsPerQuery}
-          - search_url      → {url: "https://dir.indiamart.com/search.mp?ss=..."}
+        Validated live actor input schema:
+          {
+            "queries": ["steel pipes"],
+            "category": "all",
+            "location": "",
+            "maxResultsPerQuery": 25
+          }
 
         Query generation: B2B-focused, filters non-supplier keywords.
         """
         try:
             from config.settings import get_settings
             s = get_settings()
-            max_items   = s.APIFY_INDIAMART_MAX_ITEMS
-            input_mode  = (s.APIFY_INDIAMART_INPUT_MODE or "query_city").lower().strip()
+            max_items   = getattr(s, "APIFY_INDIAMART_MAX_ITEMS", 25)
+            input_mode  = "validated_queries"
         except Exception:
-            max_items, input_mode = 50, "query_city"
+            max_items, input_mode = 25, "validated_queries"
 
         location = (
             query_plan.get("target_location")
@@ -123,47 +146,45 @@ class IndiaMARTActorAdapter(ApifyActorAdapter):
             input_mode, location, queries[:3],
         )
 
-        if input_mode == "search_queries":
-            search_queries = [
-                f"{q} in {location}" if location else q
-                for q in queries[:5]
-            ]
-            return {
-                "searchQueries": search_queries,
-                "location": location,
-                "maxResultsPerQuery": max_items,
-            }
-
-        if input_mode == "search_url":
-            # Use first query to build IndiaMART search URL
-            encoded = urllib.parse.quote_plus(queries[0])
-            return {
-                "url": f"{_INDIAMART_SEARCH_BASE}{encoded}",
-                "maxItems": max_items,
-            }
-
-        # Default: query_city
         return {
-            "query": queries[0] if queries else "",
-            "city": location,
-            "maxItems": max_items,
+            "queries": queries[:5],
+            "category": "all",
+            "location": location,
+            "maxResultsPerQuery": max_items,
         }
 
     def build_indiamart_queries(self, business_profile: dict) -> list[str]:
         """
-        Build an ordered list of B2B-relevant query candidates.
+        Phase 26 rewrite: Build B2B buyer-industry IndiaMART queries.
 
-        Priority: suggested_keywords → target_industries → services_offered → business_type
-        Filters out non-supplier/non-B2B terms.
-        Deduplicates and limits to 5 queries.
+        Priority:
+          1. target_client_types  — "CNC machining companies", "mold manufacturers"
+          2. target_industries    — "CNC machining", "fabrication", "sheet metal"
+          3. suggested_keywords   — only if they pass the buyer-term filter
+          4. business_type        — last resort, also filtered
 
-        Good queries: "packaging suppliers", "textile machinery manufacturers"
-        Bad queries:  "dental clinic", "digital marketing agency", "restaurant"
+        For EACH candidate:
+          - Reject if it matches _SELLER_SOFTWARE_TERMS (software/training/reseller terms)
+          - Reject if it matches _NON_SUPPLIER_TERMS (local service terms)
+          - Append target_location if not already present and location is known
+
+        Result: up to 10 clean buyer-industry search queries.
+
+        Example (CAD software profile):
+          Good: ["CNC machining companies Coimbatore",
+                 "mold manufacturers Coimbatore",
+                 "sheet metal fabrication Coimbatore",
+                 "precision engineering Coimbatore"]
+          Bad (filtered): ["CAD software", "2D drafting software", "mold design software"]
         """
+        location = str(business_profile.get("target_location") or "").strip()
+        # Extract city portion only (e.g. "Coimbatore, Tamil Nadu" → "Coimbatore")
+        city = location.split(",")[0].strip() if location else ""
+
         candidates: list[str] = []
         seen: set[str] = set()
 
-        def _add(values):
+        def _add_values(values):
             if isinstance(values, list):
                 for v in values:
                     s = str(v).strip()
@@ -176,23 +197,72 @@ class IndiaMARTActorAdapter(ApifyActorAdapter):
                     candidates.append(s)
                     seen.add(s.lower())
 
-        _add(business_profile.get("suggested_keywords"))
-        _add(business_profile.get("target_industries"))
-        _add(business_profile.get("services_offered"))
-        _add(business_profile.get("services"))
+        # Priority 1: target_client_types — closest to buyer company descriptions
+        _add_values(business_profile.get("target_client_types"))
+        # Priority 2: target_industries — raw industry names, work well on IndiaMART
+        _add_values(business_profile.get("target_industries"))
+        # Priority 3: suggested_keywords — AI-generated, often seller-biased; filtered
+        _add_values(business_profile.get("suggested_keywords"))
+        # Priority 4: services_offered / business_type — last resort
+        _add_values(business_profile.get("services_offered"))
+        _add_values(business_profile.get("services"))
         biz_type = business_profile.get("business_type", "")
         if biz_type:
-            _add(biz_type)
+            _add_values(biz_type)
 
-        # Filter out non-supplier terms
-        filtered = [
-            c for c in candidates
-            if not any(term in c.lower() for term in _NON_SUPPLIER_TERMS)
-        ]
+        def _is_seller_term(s: str) -> bool:
+            sl = s.lower()
+            # Check against seller software terms (exact phrase or substring match)
+            if any(term in sl for term in _SELLER_SOFTWARE_TERMS):
+                return True
+            # Check against non-supplier local-service terms
+            if any(term in sl for term in _NON_SUPPLIER_TERMS):
+                return True
+            return False
 
-        # If filtering removes everything, keep originals (graceful fallback)
-        result = filtered if filtered else candidates
-        return result[:5]
+        def _with_location(query: str) -> str:
+            """Append city to query if not already present."""
+            if city and city.lower() not in query.lower():
+                return f"{query} {city}"
+            return query
+
+        # Filter and append location
+        result: list[str] = []
+        filtered_seller_count = 0
+        for c in candidates:
+            if _is_seller_term(c):
+                filtered_seller_count += 1
+                logger.debug(
+                    "[IndiaMART] Rejected seller-term query: %r", c
+                )
+                continue
+            result.append(_with_location(c))
+            if len(result) >= 10:
+                break
+
+        if filtered_seller_count > 0:
+            logger.info(
+                "[IndiaMART] Filtered %d seller-term queries from IndiaMART query list",
+                filtered_seller_count,
+            )
+
+        # Graceful fallback: if everything was filtered, use raw unfiltered candidates with location
+        if not result and candidates:
+            logger.warning(
+                "[IndiaMART] All %d candidates were seller terms — using unfiltered fallback",
+                len(candidates),
+            )
+            result = [_with_location(c) for c in candidates[:5]]
+
+        # Ultimate fallback
+        if not result:
+            result = [_with_location("manufacturers")] if city else ["manufacturers"]
+
+        logger.info(
+            "[IndiaMART] build_indiamart_queries: %d queries generated (filtered_seller=%d): %s",
+            len(result), filtered_seller_count, result[:3],
+        )
+        return result
 
     # ── Normalize one item ────────────────────────────────────────────────────
 
@@ -217,35 +287,50 @@ class IndiaMARTActorAdapter(ApifyActorAdapter):
     def _normalize_item_inner(self, item: dict, search_id: str) -> Optional[RawLeadNormalized]:
         # ── Business name (required) ──────────────────────────────────────────
         raw_name = self.get_first_present(item, [
+            # thirdwatch/indiamart-supplier-scraper primary keys
             "company", "companyName", "supplierName", "sellerName",
+            # Additional variants from other IndiaMART actors
             "businessName", "name", "supplier", "manufacturerName",
-            "company_name", "seller_name",
+            "company_name", "seller_name", "manufacturer_name",
+            "supplierName", "vendor_name", "vendorName",
+            "title",  # some actors use title as company name
         ])
         business_name = normalize_text(raw_name)
         if not business_name:
-            logger.debug("[IndiaMART] Rejected item — no supplier/company name. Keys: %s", list(item.keys())[:8])
+            logger.debug(
+                "[IndiaMART] Rejected item — no company name found. "
+                "Available keys: %s", list(item.keys())[:12]
+            )
             return None
 
         # ── Product / service ─────────────────────────────────────────────────
         product_or_service = normalize_text(self.get_first_present(item, [
             "productName", "product", "title", "itemName", "service",
-            "productTitle", "listingTitle",
+            "productTitle", "listingTitle", "mainProduct",
         ]))
         products, products_list = self._extract_products(item)
 
         # ── Category / industry ───────────────────────────────────────────────
         category = normalize_text(self.get_first_present(item, [
             "category", "productCategory", "industry", "segment", "businessCategory",
+            "supplierCategory", "businessType", "business_type",
         ]))
 
         # ── Location ─────────────────────────────────────────────────────────
         location = normalize_text(self.get_first_present(item, [
             "city", "location", "supplierLocation", "companyLocation",
-            "sellerLocation", "locality",
+            "sellerLocation", "locality", "district",
+        ]))
+        state = normalize_text(self.get_first_present(item, [
+            "state", "province",
         ]))
         address = normalize_text(self.get_first_present(item, [
-            "address", "supplierAddress", "companyAddress", "sellerAddress", "fullAddress",
+            "address", "supplierAddress", "companyAddress", "sellerAddress",
+            "fullAddress", "registeredAddress", "officeAddress",
         ]))
+        # Build richer location string if we have city + state
+        if location and state and state.lower() not in location.lower():
+            location = f"{location}, {state}"
 
         # ── Phone — list-aware ────────────────────────────────────────────────
         phone, phones_list = self._extract_phone(item)
@@ -256,14 +341,21 @@ class IndiaMARTActorAdapter(ApifyActorAdapter):
         # ── Website ───────────────────────────────────────────────────────────
         raw_website = self.get_first_present(item, [
             "website", "companyWebsite", "supplierWebsite", "sellerWebsite",
+            "websiteUrl", "web", "company_website",
         ])
         website = normalize_website(raw_website)
 
         # ── Source URL ────────────────────────────────────────────────────────
         source_url = self.get_first_present(item, [
             "url", "productUrl", "supplierUrl", "profileUrl", "indiamartUrl",
-            "listingUrl", "companyUrl",
+            "listingUrl", "companyUrl", "company_url", "profile_url",
         ])
+
+        # ── Description ───────────────────────────────────────────────────────
+        description = normalize_text(self.get_first_present(item, [
+            "description", "about", "summary", "companyDescription",
+            "productDescription", "overview", "aboutUs",
+        ]))
 
         # ── External ID ───────────────────────────────────────────────────────
         external_id = self.get_first_present(item, [

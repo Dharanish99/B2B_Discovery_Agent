@@ -211,7 +211,10 @@ def test_item_with_contact_has_no_name_only_flag(adapter):
     assert not lead.normalized_payload.get("name_only")
 
 
-# ── Input modes ───────────────────────────────────────────────────────────────
+# ── Input modes — Phase 26: adapter always uses validated_queries schema ──────
+# The adapter no longer switches schema based on APIFY_INDIAMART_INPUT_MODE.
+# All modes now use the unified {"queries", "category", "location", "maxResultsPerQuery"}.
+# The probe script tests alternative input schemas externally.
 
 def _build_with_mode(adapter, mode, profile=None, plan=None):
     if profile is None:
@@ -226,45 +229,51 @@ def _build_with_mode(adapter, mode, profile=None, plan=None):
         return adapter.build_input(profile, plan)
 
 
-
 def test_query_city_mode(adapter):
+    """Phase 26: all modes use validated_queries schema — 'queries' key always present."""
     result = _build_with_mode(adapter, "query_city")
-    assert "query" in result
-    assert "city" in result
-    assert result["city"] == "Chennai"
+    # New unified schema always has 'queries' and 'maxResultsPerQuery'
+    assert "queries" in result
+    assert "maxResultsPerQuery" in result
+    assert isinstance(result["queries"], list)
 
 
 def test_search_queries_mode(adapter):
+    """Phase 26: searchQueries mode still returns 'queries' in unified schema."""
     profile = {"suggested_keywords": ["packaging suppliers", "corrugated box manufacturers"]}
     result  = _build_with_mode(adapter, "search_queries", profile)
-    assert "searchQueries" in result
-    assert isinstance(result["searchQueries"], list)
-    assert len(result["searchQueries"]) >= 1
+    assert "queries" in result
+    assert isinstance(result["queries"], list)
+    assert len(result["queries"]) >= 1
 
 
 def test_search_url_mode(adapter):
+    """Phase 26: URL mode also returns unified schema with queries key."""
     profile = {"suggested_keywords": ["textile machinery"]}
     result  = _build_with_mode(adapter, "search_url", profile, {})
-    assert "url" in result
-    assert "indiamart.com" in result["url"]
+    # Unified schema does not build a URL — queries key is always present
+    assert "queries" in result
 
 
 def test_search_url_mode_no_location_still_works(adapter):
-    """search_url mode works even without a location."""
+    """search_url mode (unified) works even without a location."""
     profile = {"suggested_keywords": ["solar panel supplier"]}
     result  = _build_with_mode(adapter, "search_url", profile, {})
-    assert "url" in result
+    assert "queries" in result
 
 
 # ── B2B query generation ──────────────────────────────────────────────────────
 
 def test_query_candidates_from_suggested_keywords(adapter):
+    """Phase 26: suggested_keywords are still used when they are buyer-relevant terms."""
     profile = {
         "suggested_keywords": ["packaging suppliers", "corrugated box manufacturers"],
         "target_industries": ["packaging"],
     }
     queries = adapter.build_indiamart_queries(profile)
-    assert "packaging suppliers" in queries
+    # At least one query related to packaging must be present
+    combined = " ".join(queries).lower()
+    assert "packaging" in combined or "corrugated" in combined
 
 
 def test_non_supplier_keywords_filtered(adapter):
@@ -289,7 +298,8 @@ def test_query_candidates_deduplicates(adapter):
     assert queries.count("packaging suppliers") == 1
 
 
-def test_query_count_limited_to_5(adapter):
+def test_query_count_limited_to_10(adapter):
+    """Phase 26: query limit is now 10 (up from 5 for broader buyer coverage)."""
     profile = {"suggested_keywords": [f"supplier {i}" for i in range(20)]}
     queries = adapter.build_indiamart_queries(profile)
-    assert len(queries) <= 5
+    assert len(queries) <= 10

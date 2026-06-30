@@ -44,6 +44,12 @@ def run(search_id: str) -> int:
     which marks the search as failed.
     """
     settings = get_settings()
+    trace = None
+    try:
+        from services.observability.search_trace_service import get_search_trace_service
+        trace = get_search_trace_service()
+    except Exception:
+        trace = None
 
     # ── Fetch inputs ──────────────────────────────────────────────────────────
     raw_leads = qualification_storage.fetch_raw_leads_for_qualification(search_id)
@@ -54,6 +60,13 @@ def run(search_id: str) -> int:
             "[qualification] No raw leads to process for search_id=%s", search_id
         )
         qualification_storage.update_search_qualification_counts(search_id, 0, 0)
+        if trace:
+            trace.record_counts(
+                search_id,
+                "qualification",
+                "Qualification skipped because no raw leads were available.",
+                counts={"input_leads": 0, "qualified_count": 0},
+            )
         return 0
 
     logger.info(
@@ -72,6 +85,10 @@ def run(search_id: str) -> int:
         settings          = settings,
     )
     qualification_storage.mark_leads_filtered(filtered_list)
+    filter_reason_counts: dict[str, int] = {}
+    for _, reason in filtered_list:
+        reason_key = getattr(reason, "value", str(reason))
+        filter_reason_counts[reason_key] = filter_reason_counts.get(reason_key, 0) + 1
     logger.info(
         "[qualification] Filter complete: %d passed, %d filtered",
         len(passed_leads), len(filtered_list),
@@ -83,6 +100,19 @@ def run(search_id: str) -> int:
             len(filtered_list), search_id,
         )
         qualification_storage.update_search_qualification_counts(search_id, 0, 0)
+        if trace:
+            trace.record_counts(
+                search_id,
+                "qualification",
+                "All raw leads were filtered during qualification.",
+                counts={
+                    "input_leads": len(raw_leads),
+                    "invalid_removed": filter_reason_counts.get("no_business_name", 0),
+                    "irrelevant_removed": len(filtered_list),
+                    "qualified_count": 0,
+                    "filter_reasons": filter_reason_counts,
+                },
+            )
         return 0
 
     # ── Stage 2: Duplicate detection (QUAL-002) ───────────────────────────────
@@ -132,6 +162,26 @@ def run(search_id: str) -> int:
         qualified_count    = stored_count,
         duplicates_removed = duplicates_removed,
     )
+    if trace:
+        trace.record_counts(
+            search_id,
+            "qualification",
+            "Qualification completed.",
+            counts={
+                "input_leads": len(raw_leads),
+                "passed_filter": len(passed_leads),
+                "invalid_removed": filter_reason_counts.get("no_business_name", 0),
+                "duplicates_removed": duplicates_removed,
+                "irrelevant_removed": len(filtered_list),
+                "location_mismatch_removed": filter_reason_counts.get("location_mismatch", 0),
+                "training_job_institute_filtered": (
+                    filter_reason_counts.get("job_posting", 0)
+                    + filter_reason_counts.get("training_institute", 0)
+                ),
+                "qualified_count": stored_count,
+                "filter_reasons": filter_reason_counts,
+            },
+        )
 
     logger.info(
         "[qualification] Pipeline complete: stored=%d, dupes_removed=%d, search_id=%s",

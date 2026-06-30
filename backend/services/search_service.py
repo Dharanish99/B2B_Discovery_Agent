@@ -34,6 +34,8 @@ def create_search(
     business_profile_id: UUID,
     target_location: Optional[str],
     desired_lead_count: int,
+    search_mode: str = "normal",
+    provider_mode: str = "auto",        # Phase 23
 ) -> dict:
     """
     Insert a new search record with status='queued'.
@@ -72,11 +74,18 @@ def create_search(
         "qualified_leads": 0,
         "duplicates_removed": 0,
         "desired_lead_count": desired_lead_count,
+        "search_mode": search_mode,
+        "provider_mode": provider_mode,     # Phase 23
+        "selected_sources": [],
+        "skipped_sources": {},
     }
 
     result = client.table("searches").insert(payload).execute()
     row: dict = result.data[0]
-    logger.info("Created search id=%s for user_id=%s", row["id"], user_id)
+    logger.info(
+        "Created search id=%s for user_id=%s mode=%s provider_mode=%s",
+        row["id"], user_id, search_mode, provider_mode,
+    )
     return row
 
 
@@ -95,6 +104,31 @@ def get_search_by_id(search_id: UUID, user_id: UUID) -> Optional[dict]:
         .execute()
     )
     return result.data
+
+
+def sync_update_source_router_decision(
+    search_id: str,
+    detected_search_type: str,
+    selected_sources: list[str],
+    skipped_sources: dict,
+    source_router_decision: dict,
+) -> None:
+    """Persist source-router transparency fields for progress/results UI."""
+    client = get_supabase()
+    payload = {
+        "detected_search_type": detected_search_type,
+        "selected_sources": selected_sources,
+        "skipped_sources": skipped_sources,
+        "source_router_decision": source_router_decision,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    try:
+        client.table("searches").update(payload).eq("id", search_id).execute()
+    except Exception as exc:
+        logger.warning(
+            "[search_service] Could not persist source router decision for search_id=%s: %s",
+            search_id, exc,
+        )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -202,4 +236,3 @@ def set_ai_summary(search_id: str, summary: str) -> None:
         logger.debug("[search_service] set_ai_summary: search_id=%s length=%d", search_id, len(summary))
     except Exception as exc:
         logger.error("[search_service] set_ai_summary failed: search_id=%s error=%s", search_id, exc)
-

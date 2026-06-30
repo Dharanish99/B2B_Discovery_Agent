@@ -69,6 +69,7 @@ def build_context(search_id: str) -> dict:
         .select(
             "id, location, raw_leads_found, qualified_leads, duplicates_removed, "
             "hot_leads_count, warm_leads_count, business_profile_id, "
+            "forum_signals_count, forum_market_summary, forum_keywords, forum_pain_points, "
             "business_profiles(business_description, services, target_client_types, "
             "target_industries, target_location, ideal_client_summary, business_name)"
         )
@@ -144,11 +145,45 @@ def build_context(search_id: str) -> dict:
             "has_website":   lead.get("website") is not None,
         })
 
+    # ── 5. Build compact forum context (if available) ────────────────────────
+    forum_context = None
+    forum_signals_count = search.get("forum_signals_count") or 0
+    if forum_signals_count > 0:
+        raw_keywords   = search.get("forum_keywords") or []
+        raw_pain_points = search.get("forum_pain_points") or []
+        # Fetch up to 3 high-intent excerpts
+        try:
+            from services.forum.forum_signals_repository import get_forum_signals_for_search
+            high_intent = get_forum_signals_for_search(
+                search_id, min_score=70, limit=3
+            )
+        except Exception:
+            high_intent = []
+
+        forum_context = {
+            "forum_signals_count":     forum_signals_count,
+            "top_pain_points":         raw_pain_points[:5],
+            "top_keywords":            raw_keywords[:10],
+            "high_intent_examples":    [
+                {
+                    "platform": r.get("platform", ""),
+                    "score":    r.get("buying_intent_score", 0),
+                    "excerpt":  _trunc(r.get("text_excerpt"), 300),
+                }
+                for r in high_intent[:3]
+            ],
+            "forum_market_summary": _trunc(
+                search.get("forum_market_summary"), _MAX_FIELD_CHARS
+            ),
+        }
+
     context = {
         "business_profile": business_profile,
         "search_summary":   search_summary,
         "top_leads":        top_leads,
     }
+    if forum_context:
+        context["forum_context"] = forum_context
 
     # ── 5. Token size warning ─────────────────────────────────────────────────
     ctx_str = context_to_prompt_string(context)
@@ -235,5 +270,27 @@ def context_to_prompt_string(context: dict) -> str:
                 f"| Score: {lead.get('fit_score', 0)} | {lead.get('label', '—')} "
                 f"| Contact: {contact_str} | Reason: {reason}"
             )
+
+    # Forum context (compact — no usernames, no raw payloads)
+    fc = context.get("forum_context")
+    if fc and fc.get("forum_signals_count", 0) > 0:
+        lines.append("\n=== FORUM MARKET SIGNALS ===")
+        lines.append(f"Forum Signals Collected: {fc['forum_signals_count']}")
+        if fc.get("forum_market_summary"):
+            lines.append(f"Market Summary: {fc['forum_market_summary']}")
+        if fc.get("top_pain_points"):
+            lines.append("Top Pain Points: " + "; ".join(str(p)[:80] for p in fc["top_pain_points"][:5]))
+        if fc.get("top_keywords"):
+            lines.append("Top Keywords: " + ", ".join(str(k) for k in fc["top_keywords"][:10]))
+        if fc.get("high_intent_examples"):
+            lines.append("High-Intent Examples:")
+            for ex in fc["high_intent_examples"][:3]:
+                lines.append(
+                    f"  [{ex.get('platform','?')} score={ex.get('score',0)}] "
+                    f"{ex.get('excerpt','')[:200]}"
+                )
+    elif fc is not None:
+        lines.append("\n=== FORUM MARKET SIGNALS ===")
+        lines.append("The current search does not include forum market signals.")
 
     return "\n".join(lines)

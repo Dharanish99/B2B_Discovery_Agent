@@ -22,6 +22,7 @@ def _make_search_data(location="Coimbatore"):
         "id": "test-search-uuid",
         "location": location,
         "desired_lead_count": 20,
+        "search_mode": "normal",
         "business_profiles": {
             "business_type": "Accounting Firm",
             "services_offered": ["GST Filing"],
@@ -206,3 +207,34 @@ class TestRunSearchJob:
             from workers.search_job import run_search_job
             # Should not raise
             run_search_job("any-uuid")
+
+    def test_worker_passes_search_mode_to_discovery_v2(self):
+        """Stored search_mode must reach Discovery V2."""
+        search_data = _make_search_data()
+        search_data["search_mode"] = "deep"
+
+        mock_service = MagicMock()
+        mock_service.sync_get_search_with_profile.return_value = search_data
+        mock_service.sync_update_search_status = MagicMock()
+
+        mock_settings = MagicMock()
+        mock_settings.DISCOVERY_V2_ENABLED = True
+        mock_settings.FORUM_SIGNALS_ENABLED = False
+
+        with (
+            patch("workers.search_job.search_service", mock_service),
+            patch("workers.search_job.get_settings", return_value=mock_settings),
+            patch("workers.search_job.generate_search_queries", return_value=["q1"]),
+            patch("services.discovery.discovery_orchestrator_v2.run_discovery_v2", return_value=3) as mock_v2,
+            patch("services.enrichment.enrichment_orchestrator_v2.run_enrichment_v2", return_value=2),
+            patch("services.qualification.qualification_engine.run", return_value=2),
+            patch(
+                "services.scoring.run_scoring_pipeline",
+                return_value={"scored": 2, "hot": 1, "warm": 1, "low_priority": 0, "not_relevant": 0, "errors": 0},
+            ),
+            patch("services.ai.report_summary_service.generate_report_summary", return_value="summary"),
+        ):
+            from workers.search_job import run_search_job
+            run_search_job("test-search-uuid")
+
+        assert mock_v2.call_args.kwargs["search_mode"] == "deep"

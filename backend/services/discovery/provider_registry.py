@@ -19,6 +19,7 @@ import logging
 from typing import Optional
 
 from schemas.discovery_v2_schemas import SourceRouterDecision
+from services.discovery.normalization import source_type as ST
 from services.discovery.providers.base_provider import DiscoveryProvider
 
 logger = logging.getLogger(__name__)
@@ -54,6 +55,8 @@ class ProviderRegistry:
         self,
         decision: SourceRouterDecision,
         business_profile: dict,
+        search_id: str | None = None,
+        force_run: bool = False,
     ) -> list[DiscoveryProvider]:
         """
         Resolve a SourceRouterDecision into a list of enabled providers.
@@ -61,17 +64,37 @@ class ProviderRegistry:
         Only providers that:
         1. Are registered
         2. Return is_enabled() = True
-        3. Return supports(profile) = True
+        3. Return supports(profile) = True  ← bypassed when force_run=True (Full Pipeline Test Mode)
         are included.
 
         Primary sources come before secondary sources in the returned list.
+
+        Args:
+            force_run: If True, bypasses the supports(profile) check. Used in
+                       Full Pipeline Test Mode so all enabled/configured providers
+                       run regardless of profile-based eligibility filters.
         """
         selected: list[DiscoveryProvider] = []
         skipped_log: list[str] = []
+        trace = None
+        if search_id:
+            try:
+                from services.observability.search_trace_service import get_search_trace_service
+                trace = get_search_trace_service()
+            except Exception:
+                trace = None
 
         all_sources = decision.primary_sources + decision.secondary_sources
 
         for source_type in all_sources:
+            if source_type in ST.NON_LEAD_SOURCES:
+                skipped_log.append(f"{source_type}=non_lead_source")
+                if trace:
+                    trace.record_provider_skipped(
+                        search_id, source_type, source_type, "Non-lead source; handled outside lead provider registry."
+                    )
+                continue
+
             provider = self._providers.get(source_type)
 
             if provider is None:
@@ -79,7 +102,12 @@ class ProviderRegistry:
                     "[provider_registry] No provider registered for source_type=%s — skipping",
                     source_type,
                 )
+                decision.skipped_sources[source_type] = f"Skipped {source_type}: provider is not registered."
                 skipped_log.append(f"{source_type}=not_registered")
+                if trace:
+                    trace.record_provider_skipped(
+                        search_id, source_type, source_type, decision.skipped_sources[source_type]
+                    )
                 continue
 
             try:
@@ -88,18 +116,58 @@ class ProviderRegistry:
                         "[provider_registry] Provider %s is disabled — skipping",
                         source_type,
                     )
+                    decision.skipped_sources[source_type] = f"Skipped {source_type}: provider is disabled."
                     skipped_log.append(f"{source_type}=disabled")
+                    if trace:
+                        trace.record_provider_skipped(
+                            search_id, provider.provider_name, source_type, decision.skipped_sources[source_type], status="disabled"
+                        )
                     continue
 
-                if not provider.supports(business_profile, decision.search_mode):
+                if force_run:
+                    # Phase 23/25: Full Pipeline Test Mode bypasses supports() check.
+                    # The provider is enabled and configured — run it regardless of
+                    # profile-based eligibility. Failure is still handled gracefully.
+                    if trace:
+                        trace.record_event(
+                            search_id=search_id,
+                            stage="provider_registry",
+                            event_type="info",
+                            status="success",
+                            severity="info",
+                            message=f"Provider support check bypassed because Full Pipeline Test Mode is active: {provider.provider_name}.",
+                            provider=provider.provider_name,
+                            source_type=source_type,
+                        )
+                    logger.info(
+                        "[provider_registry] force_run=True: bypassing supports() for %s",
+                        provider.provider_name,
+                    )
+                elif not provider.supports(business_profile, decision.search_mode):
                     logger.info(
                         "[provider_registry] Provider %s does not support this profile — skipping",
                         source_type,
                     )
+                    decision.skipped_sources[source_type] = f"Skipped {source_type}: provider does not support this profile."
                     skipped_log.append(f"{source_type}=not_supported")
+                    if trace:
+                        trace.record_provider_skipped(
+                            search_id, provider.provider_name, source_type, decision.skipped_sources[source_type]
+                        )
                     continue
 
                 selected.append(provider)
+                if trace:
+                    trace.record_event(
+                        search_id=search_id,
+                        stage="provider_registry",
+                        event_type="decision",
+                        status="success",
+                        severity="info",
+                        message=f"Selected provider: {provider.provider_name}.",
+                        provider=provider.provider_name,
+                        source_type=source_type,
+                    )
                 logger.info(
                     "[provider_registry] Selected provider: %s (source_type=%s)",
                     provider.provider_name, source_type,
@@ -110,7 +178,12 @@ class ProviderRegistry:
                     "[provider_registry] Error checking provider %s: %s — skipping",
                     source_type, exc,
                 )
+                decision.skipped_sources[source_type] = f"Skipped {source_type}: provider check failed with {type(exc).__name__}."
                 skipped_log.append(f"{source_type}=error:{type(exc).__name__}")
+                if trace:
+                    trace.record_provider_failed(
+                        search_id, source_type, source_type, exc, metadata={"phase": "provider_registry"}
+                    )
 
         logger.info(
             "[provider_registry] Selected %d providers: %s  Skipped: %s",
@@ -162,13 +235,27 @@ def build_default_registry() -> ProviderRegistry:
     except Exception as exc:
         logger.warning("[provider_registry] IndiaMART provider not registered: %s", exc)
 
-    # ── Startup stub ──────────────────────────────────────────────────────────
+    # ── Phase 17: Startup Discovery providers ────────────────────────────────
+    # Tracxn official source (skeleton — requires API contract + credentials)
     try:
-        from services.discovery.adapters.startup_source_stub_adapter import StartupSourceStubAdapter
-        from services.discovery.normalization.source_type import STARTUP_INDIA
-        registry.register(ApifyProvider(adapter=StartupSourceStubAdapter(), source_type_override=STARTUP_INDIA))
-    except Exception:
-        pass  # Stub — not critical
+        from services.discovery.providers.tracxn_provider import TracxnProvider
+        registry.register(TracxnProvider())
+    except Exception as exc:
+        logger.warning("[provider_registry] Tracxn provider not registered: %s", exc)
+
+    # Startup India (validation_only by default, dataset_file/api modes available)
+    try:
+        from services.discovery.providers.startup_india_provider import StartupIndiaProvider
+        registry.register(StartupIndiaProvider())
+    except Exception as exc:
+        logger.warning("[provider_registry] StartupIndia provider not registered: %s", exc)
+
+    # Apify Tracxn (experimental — disabled by default)
+    try:
+        from services.discovery.providers.apify_tracxn_provider import ApifyTracxnProvider
+        registry.register(ApifyTracxnProvider())
+    except Exception as exc:
+        logger.warning("[provider_registry] ApifyTracxn provider not registered: %s", exc)
 
     # ── Forum signal stub ─────────────────────────────────────────────────────
     try:

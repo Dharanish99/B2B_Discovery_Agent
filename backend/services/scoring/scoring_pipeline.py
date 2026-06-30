@@ -158,6 +158,12 @@ def run_scoring_pipeline(search_id: str) -> dict:
     """
     start_time = time.monotonic()
     logger.info("[scoring_pipeline] Starting: search_id=%s", search_id)
+    trace = None
+    try:
+        from services.observability.search_trace_service import get_search_trace_service
+        trace = get_search_trace_service()
+    except Exception:
+        trace = None
 
     # ── Fetch business profile ─────────────────────────────────────────────────
     profile = fetch_business_profile_for_search(search_id)
@@ -183,6 +189,11 @@ def run_scoring_pipeline(search_id: str) -> dict:
     counters = {HOT_LEAD: 0, WARM_LEAD: 0, LOW_PRIORITY: 0, NOT_RELEVANT: 0}
     scored_count = 0
     error_count  = 0
+    score_values: list[int] = []
+    factor_totals: dict[str, float] = {}
+    low_factor_counts: dict[str, int] = {}
+    match_reason_success = 0
+    match_reason_fallback = 0
 
     for lead in leads:
         lead_id   = str(lead.get("id", ""))
@@ -193,6 +204,11 @@ def run_scoring_pipeline(search_id: str) -> dict:
             score_result     = calculate_fit_score(lead, profile)
             fit_score        = score_result["score"]
             factor_breakdown = score_result["factor_breakdown"]
+            score_values.append(fit_score)
+            for factor, contribution in factor_breakdown.items():
+                factor_totals[factor] = factor_totals.get(factor, 0.0) + float(contribution or 0)
+                if float(contribution or 0) <= 0:
+                    low_factor_counts[factor] = low_factor_counts.get(factor, 0) + 1
 
             # Step B: Assign label
             label = assign_label(fit_score)
@@ -208,6 +224,10 @@ def run_scoring_pipeline(search_id: str) -> dict:
                 score            = fit_score,
                 label            = label,
             )
+            if match_reason:
+                match_reason_success += 1
+            else:
+                match_reason_fallback += 1
 
             # Step E: Persist
             ok = _persist_lead_scoring(
@@ -251,6 +271,61 @@ def run_scoring_pipeline(search_id: str) -> dict:
         "not_relevant": counters.get(NOT_RELEVANT, 0),
         "errors":       error_count,
     }
+    factor_averages = {
+        factor: round(total / scored_count, 2)
+        for factor, total in factor_totals.items()
+    } if scored_count else {}
+    common_low_score_reasons = sorted(
+        low_factor_counts.items(),
+        key=lambda item: item[1],
+        reverse=True,
+    )[:5]
+    scoring_counts = {
+        "total_scored": scored_count,
+        "hot": counters.get(HOT_LEAD, 0),
+        "warm": counters.get(WARM_LEAD, 0),
+        "low_priority": counters.get(LOW_PRIORITY, 0),
+        "not_relevant": counters.get(NOT_RELEVANT, 0),
+        "errors": error_count,
+        "min_score": min(score_values) if score_values else None,
+        "max_score": max(score_values) if score_values else None,
+        "average_score": round(sum(score_values) / len(score_values), 2) if score_values else None,
+    }
+    if trace:
+        trace.record_event(
+            search_id=search_id,
+            stage="scoring",
+            event_type="metric",
+            status="completed",
+            severity="warning" if scored_count and counters.get(NOT_RELEVANT, 0) == scored_count else "info",
+            message=(
+                "Scoring completed. All leads scored below the Not Relevant threshold."
+                if scored_count and counters.get(NOT_RELEVANT, 0) == scored_count
+                else "Scoring completed."
+            ),
+            counts=scoring_counts,
+            metadata={
+                "factor_averages": factor_averages,
+                "common_low_score_reasons": [
+                    {"factor": factor, "count": count}
+                    for factor, count in common_low_score_reasons
+                ],
+            },
+            duration_ms=int((time.monotonic() - start_time) * 1000),
+        )
+        trace.record_counts(
+            search_id,
+            "match_reason_generation",
+            "Match reason generation completed.",
+            counts={
+                "eligible_for_ai_reason": scored_count,
+                "skipped_below_score_threshold": 0,
+                "ai_match_reason_success_count": match_reason_success,
+                "fallback_reason_count": match_reason_fallback,
+                "ai_errors": error_count,
+            },
+            metadata={"current_behavior": "Match reasons are attempted for every scored lead."},
+        )
 
     total_ms = int((time.monotonic() - start_time) * 1000)
     logger.info(
