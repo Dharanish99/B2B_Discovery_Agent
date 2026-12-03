@@ -1,5 +1,7 @@
 # AI-Powered B2B Local Lead Intelligence Platform
 
+[**Placement and demo guide**](docs/PLACEMENT_GUIDE.md)
+
 > **Phase 1 — Foundation Ready**
 
 An AI-powered platform for discovering, profiling, and qualifying local B2B leads targeting Indian businesses. Built with FastAPI, Next.js, Supabase, and Redis/RQ.
